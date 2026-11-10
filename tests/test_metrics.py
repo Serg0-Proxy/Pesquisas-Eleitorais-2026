@@ -13,7 +13,6 @@ from pesquisas_eleitorais.metrics import (
     medias_mensais,
     placar,
     placar_mensal,
-    tendencia_linear,
 )
 
 
@@ -110,16 +109,6 @@ def test_placar_mensal_conta_so_pesquisas_com_o_indicador(df_exemplo: pd.DataFra
 
 # ---------------------------------------------------------------------------
 # Tendência linear
-# ---------------------------------------------------------------------------
-def test_tendencia_linear_reta_perfeita() -> None:
-    df = pd.DataFrame({"dia_do_ano": [1, 2, 3, 4], "lula": [40.0, 42.0, 44.0, 46.0]})
-    angular, intercepto = tendencia_linear(df, "lula")
-    assert angular == pytest.approx(2.0)
-    assert intercepto == pytest.approx(38.0)
-
-
-# ---------------------------------------------------------------------------
-# Eixos dos gráficos
 # ---------------------------------------------------------------------------
 def test_eixo_simples_cobre_os_valores_com_folga() -> None:
     eixo = eixo_simples([44.0, 48.0])
@@ -239,3 +228,25 @@ def test_placar_tem_uma_caixinha_por_pesquisa() -> None:
     # somando as caixinhas existentes de cada linha, sai o total de pesquisas do período
     for i, total in enumerate(tabela["total"]):
         assert sum(1 for t in caixas if t.x[i] == 1) == total
+
+
+def test_erro_das_ultimas_pesquisas_compara_com_o_resultado_oficial() -> None:
+    from pesquisas_eleitorais.metrics import erro_ultimas_pesquisas, resumo_erro
+
+    resultado = {"data": pd.Timestamp("2026-10-25").date(), "lula": 50.0, "flavio": 50.0}
+    df = pd.DataFrame(
+        {
+            "data": pd.to_datetime(["2026-03-01", "2026-10-10", "2026-10-20", "2026-10-22"]),
+            "ord": [1, 2, 3, 4],
+            "instituto": ["Antigo", "A", "A", "B"],  # "Antigo" só tem pesquisa de antes do 1º turno
+            "lula": [49.0, 40.0, 44.0, 47.0],
+            "flavio": [51.0, 50.0, 46.0, 43.0],
+        }
+    )
+    erros = erro_ultimas_pesquisas(df, resultado)
+    assert list(erros["instituto"]) == ["A", "B"]  # só a mais recente de cada; sem o instituto antigo
+    assert round(erros.loc[0, "erro"], 2) == round(44 / 90 * 100 - 50, 2)  # A: 48,89 - 50
+    assert erros.loc[1, "erro"] > 0  # B superestimou Lula (47 / 90 = 52,2%)
+    r = resumo_erro(erros)
+    assert r["n"] == 2 and r["subestimaram_lula"] == 1
+    assert r["perto_nome"] == "A"

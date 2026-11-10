@@ -104,10 +104,8 @@
   .pc-emp .placar-num { color: var(--text); } .pc-emp .placar-label { color: var(--muted); }
   .view-gap { margin-top: 14px; }
 
-  /* linha-guia do hover (Plotly): surge suavemente e com traço fino */
-  @keyframes guia-entra { from { opacity: 0; } to { opacity: 1; } }
-  .js-plotly-plot .hoverlayer .spikeline { shape-rendering: geometricPrecision; animation: guia-entra .22s ease-out; }
-  @media (prefers-reduced-motion: reduce) { .js-plotly-plot .hoverlayer .spikeline { animation: none; } }
+  /* linha-guia do hover (Plotly): estática, sem animação (o Plotly a recria a cada movimento do mouse) */
+  .js-plotly-plot .hoverlayer .spikeline { shape-rendering: geometricPrecision; }
 
   /* ---------- tabelas ---------- */
   .tbl-wrap { overflow-x: auto; }
@@ -130,16 +128,10 @@
   .tbl-head h2 { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
   .tbl-head span { font-size: 12px; color: var(--muted); }
 
-  /* ---------- evolução: barra de ferramentas ---------- */
-  .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .grp-label { font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin-right: 2px; }
-  .hint { font-size: 12px; color: var(--faint); margin-top: 10px; }
-
   /* ---------- componentes adicionados na versão Python ---------- */
+  .nota { font-size: 12px; color: var(--faint); margin-top: 10px; }
   [hidden] { display: none !important; }
   .grafico { width: 100%; }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 12px; }
-  .zoom-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
   .hero-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .hero-links a { text-decoration: none; }
   .select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--text); background-color: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 8px 34px 8px 14px; cursor: pointer; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' stroke='%2394a3b8' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>"); background-repeat: no-repeat; background-position: right 14px center; }

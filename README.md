@@ -2,6 +2,8 @@
 
 Projeto de análise de dados que acompanha as pesquisas de intenção de voto e de rejeição do 2º turno da eleição presidencial de 2026 (Lula x Flávio Bolsonaro). Os dados ficam em um CSV, as médias e os gráficos são calculados em Python (pandas e Plotly) e o resultado é um dashboard em HTML.
 
+Projeto encerrado após o 2º turno (25/10/2026), com dados até 24/10.
+
 Dashboard online: https://serg0-proxy.github.io/Pesquisas-Eleitorais-2026/
 
 ## Dados
@@ -95,10 +97,12 @@ ruff check .
 ## Como funciona
 
 - Médias: de cada instituto entra só a pesquisa mais recente do período, para quem publica muito não pesar mais que os outros. Na rejeição, vale a mais recente que tenha rejeição.
-- Períodos: os meses seguem o calendário. Outubro é dividido em quatro semanas que terminam no domingo (Out 1: até 04/10, Out 2: 05 a 11/10, Out 3: 12 a 18/10 e Out 4: 19 a 25/10), usadas nos gráficos de média e no placar. KPIs, tabelas e zoom da evolução dividem outubro em antes (até 05/10) e depois do 1º turno (a partir de 06/10).
+- Períodos: os meses seguem o calendário. Outubro é dividido em quatro semanas que terminam no domingo (Out 1: até 04/10, Out 2: 05 a 11/10, Out 3: 12 a 18/10 e Out 4: 19 a 25/10), usadas nos gráficos de média, no placar e na tabela completa. Só os KPIs dividem outubro em antes (até 05/10) e depois do 1º turno (a partir de 06/10).
 - Arredondamento: meio para cima (46,95 vira 47,0), feito com `Decimal`.
 - Placar: conta todas as pesquisas do mês, sem a regra de uma por instituto.
 - Vantagem: só conta como "à frente" quando a diferença passa da margem de erro da pesquisa; senão é empate técnico.
 - Votos válidos: cada candidato sobre a soma dos dois, sem nulo, branco e indecisos.
 - Resultado final: os gráficos de intenção trazem, ao lado da caixinha dos votos válidos, o resultado oficial do 2º turno (TSE, 25/10/2026: Lula 51,79% x Flávio 48,21%), para comparar com as pesquisas. O valor fica em `RESULTADO_FINAL`, no `config.py`.
+- Erro das pesquisas: compara a última pesquisa de cada instituto feita depois do 1º turno com o resultado oficial, em votos válidos. O erro é a parcela de Lula na pesquisa menos a do resultado, em pontos percentuais (negativo: a pesquisa deu menos votos a Lula que as urnas).
+- Limitações: algumas pesquisas não divulgaram a rejeição e ficam com esses campos vazios; as que só trazem votos válidos entram com nulo 0. A lista completa está no começo do `config.py`.
 - O HTML só exibe: todos os valores e configurações dos gráficos vêm calculados do Python.

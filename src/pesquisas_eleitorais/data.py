@@ -119,7 +119,7 @@ def preparar(df: pd.DataFrame) -> pd.DataFrame:
     df["mes_num"] = df["data"].dt.month
     df["mes"] = [mes_da_data(d.day, d.month) for d in df["data"]]
     df["periodo"] = [periodo_geral(d.date()) for d in df["data"]]
-    df["dia_do_ano"] = df["data"].dt.dayofyear
+    df["dia_do_ano"] = df["data"].dt.day_of_year
     return df
 
 

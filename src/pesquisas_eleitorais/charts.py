@@ -14,7 +14,6 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .config import (
-    ANO,
     COR_FLAVIO,
     COR_GRADE,
     COR_GUIA_ESCURO,
@@ -35,32 +34,16 @@ from .config import (
     HOVER_FUNDO,
     HOVER_LULA,
     HOVER_TEXTO,
-    MESES,
     MESES_CALENDARIO,
-    MESES_NOME,
     RESULTADO_FINAL,
 )
 from .metrics import (
-    ajustar_y,
-    classificar,
     eixo_intencao,
     eixo_simples,
-    faixa_agradavel,
-    faixa_mensal,
-    media_movel,
-    passo_para,
     placar_periodos,
-    tendencia_linear,
 )
 
-FORMATO_DATA = "%Y-%m-%d %H:%M"
 MAX_ROTULOS = 14  # acima disso, o gráfico por instituto não escreve os valores nos pontos
-
-
-def _rgba(cor_hex: str, alfa: float) -> str:
-    h = cor_hex.lstrip("#")
-    r, g, b = (int(h[i : i + 2], 16) for i in (0, 2, 4))
-    return f"rgba({r},{g},{b},{alfa})"
 
 
 def _layout(altura: int, **extra: Any) -> dict[str, Any]:
@@ -368,194 +351,86 @@ def grafico_placar(df: pd.DataFrame, tipo: str) -> go.Figure:
 
 
 # ---------------------------------------------------------------------------
-# Evolução das pesquisas (dispersão + camadas + zoom)
+# Erro das últimas pesquisas em relação ao resultado oficial
 # ---------------------------------------------------------------------------
-def _segmentos(pesquisas: pd.DataFrame) -> tuple[list[Any], list[Any]]:
-    """Segmentos verticais (Lula ↔ Flávio) separados por None, para desenhar em um único traço."""
-    x: list[Any] = []
-    y: list[Any] = []
-    for r in pesquisas.itertuples():
-        x += [r.data, r.data, None]
-        y += [r.lula, r.flavio, None]
-    return x, y
-
-
-def _fmt(ts: pd.Timestamp) -> str:
-    return ts.strftime(FORMATO_DATA)
-
-
-def grafico_evolucao(df: pd.DataFrame) -> tuple[go.Figure, dict[str, Any]]:
-    """Devolve a figura e a configuração (camadas e zoom por mês) usada pelo HTML."""
-    fig = go.Figure()
-    grupos: dict[str, list[int]] = {
-        "faixaMensal": [],
-        "conectores": [],
-        "vantagem": [],
-        "mediaMovel": [],
-        "tendencia": [],
-    }
-
-    def adicionar(traco: go.Scatter, grupo: str | None = None) -> None:
-        fig.add_trace(traco)
-        if grupo:
-            grupos[grupo].append(len(fig.data) - 1)
-
-    pares = df[df["lula"].notna() & df["flavio"].notna()]
-    series = (("lula", COR_LULA, "Lula"), ("flavio", COR_FLAVIO, "Flávio"))
-
-    # 1) faixas mensais (mín–máx) — ficam atrás de tudo
-    for coluna, cor, _ in series:
-        for f in faixa_mensal(df, coluna).itertuples():
-            adicionar(
-                go.Scatter(
-                    x=[f.inicio, f.fim, f.fim, f.inicio, f.inicio],
-                    y=[f.minimo, f.minimo, f.maximo, f.maximo, f.minimo],
-                    mode="lines",
-                    fill="toself",
-                    fillcolor=_rgba(cor, 0.10),
-                    line={"color": _rgba(cor, 0.28), "width": 1},
-                    hoverinfo="skip",
-                    visible=False,
-                ),
-                "faixaMensal",
-            )
-
-    # 2) conectores Lula ↔ Flávio: cinza (padrão) ou coloridos pela vantagem
-    x, y = _segmentos(pares)
-    adicionar(
-        go.Scatter(
-            x=x,
-            y=y,
-            mode="lines",
-            line={"color": "rgba(140,150,165,0.55)", "width": 1, "dash": "dot"},
-            hoverinfo="skip",
-        ),
-        "conectores",
+def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
+    """Barras horizontais: erro (em pontos) na parcela de Lula nos votos válidos, por instituto."""
+    r = RESULTADO_FINAL
+    cores = [COR_PLACAR_FLAVIO if e < 0 else COR_PLACAR_LULA for e in erros["erro"]]
+    detalhes = [
+        f"<b>{x.instituto}</b> ({x.data:%d/%m})<br>"
+        f"Pesquisa (válidos): Lula {x.validos_lula:.1f}% × Flávio {x.validos_flavio:.1f}%<br>"
+        f"Resultado: Lula {r['lula']:.1f}% × Flávio {r['flavio']:.1f}%<br>"
+        f"Erro na parcela de Lula: {x.erro:+.1f} p.p."
+        for x in erros.itertuples()
+    ]
+    fig = go.Figure(
+        go.Bar(
+            y=erros["instituto"],
+            x=erros["erro"],
+            orientation="h",
+            marker={"color": cores, "line": {"color": COR_PLACAR_LULA_LINHA, "width": 1}},
+            text=[f"{e:+.1f}" for e in erros["erro"]],
+            textposition="outside",
+            textfont={"size": 11},
+            cliponaxis=False,
+            customdata=detalhes,
+            hovertemplate="%{customdata}<extra></extra>",
+        )
     )
-    classes = pares.apply(lambda r: classificar(r["lula"], r["flavio"], r["margem_erro"]), axis=1)
-    for chave, cor in (("lula", COR_LULA), ("flavio", COR_FLAVIO), ("empate", "rgba(140,150,165,0.55)")):
-        x, y = _segmentos(pares[classes == chave])
-        largura = 1.8 if chave != "empate" else 1.2
-        adicionar(
-            go.Scatter(
-                x=x,
-                y=y,
-                mode="lines",
-                line={"color": cor, "width": largura, "dash": "dot"},
-                hoverinfo="skip",
-                visible=False,
-            ),
-            "vantagem",
-        )
-
-    # 3) média móvel de 3 pesquisas
-    for coluna, cor, _ in series:
-        mm = media_movel(df, coluna, 3)
-        adicionar(
-            go.Scatter(
-                x=mm["data"],
-                y=mm["valor"],
-                mode="lines",
-                line={"color": _rgba(cor, 0.9), "width": 2},
-                hoverinfo="skip",
-                visible=False,
-            ),
-            "mediaMovel",
-        )
-
-    # 4) tendência linear (mínimos quadrados) do 1º dia do ano ao fim do último mês
-    x0 = pd.Timestamp(year=ANO, month=1, day=1)
-    x1 = df["data"].max() + pd.offsets.MonthEnd(0)
-    for coluna, cor, _ in series:
-        a, b = tendencia_linear(df, coluna)
-        adicionar(
-            go.Scatter(
-                x=[x0, x1],
-                y=[a * x0.dayofyear + b, a * x1.dayofyear + b],
-                mode="lines",
-                line={"color": _rgba(cor, 0.6), "width": 2.5, "dash": "dash"},
-                hoverinfo="skip",
-            ),
-            "tendencia",
-        )
-
-    # 5) as pesquisas (por cima de tudo)
-    for coluna, cor, nome in series:
-        v = df[df[coluna].notna()]
-        fig.add_trace(
-            go.Scatter(
-                x=v["data"],
-                y=v[coluna],
-                mode="markers",
-                name=nome,
-                marker={"size": 8, "color": _rgba(cor, 0.85), "line": {"width": 1, "color": "white"}},
-                customdata=list(zip(v["instituto"], v["data"].dt.strftime("%d/%m"), v["margem_erro"], strict=True)),
-                hovertemplate=(
-                    "<b>%{customdata[0]}</b> · %{customdata[1]}<br>"
-                    f"{nome}: %{{y:.1f}}%<br>Margem de erro ±%{{customdata[2]}} pp<extra></extra>"
-                ),
-            )
-        )
-
-    # eixos: visão completa e zoom por mês, calculados aqui
-    lf = pd.concat([df["lula"], df["flavio"]]).dropna()
-    y_lo, y_hi = faixa_agradavel(lf, 1.5, 1.5)
-    completo = {
-        "xaxis.range": [_fmt(x0 - pd.Timedelta(days=2)), _fmt(x1 + pd.Timedelta(days=2))],
-        "yaxis.range": [y_lo, y_hi],
-        "yaxis.dtick": passo_para(y_hi - y_lo),
-    }
-    zoom: dict[str, Any] = {"Tudo": completo}
-    largura_minima = pd.Timedelta(days=4)  # janela mínima, para meses com poucos dias de pesquisa (ex.: Out1)
-    for mes in sorted(df["mes"].unique(), key=MESES.index):
-        g = df[df["mes"] == mes]
-        # O zoom de cada mês cobre as datas das próprias pesquisas do grupo, não o mês
-        # civil inteiro — outubro é dividido em "Out1"/"Out2" (ver `mes_da_data`), e cada
-        # metade deve ampliar só os dias que cobre.
-        ini, fim = g["data"].min(), g["data"].max()
-        if fim - ini < largura_minima:
-            centro = ini + (fim - ini) / 2
-            ini, fim = centro - largura_minima / 2, centro + largura_minima / 2
-        lo, hi = ajustar_y(pd.concat([g["lula"], g["flavio"]]).dropna())
-        zoom[MESES_NOME[mes]] = {
-            "xaxis.range": [_fmt(ini - pd.Timedelta(days=1)), _fmt(fim + pd.Timedelta(days=1))],
-            "yaxis.range": [lo, hi],
-            "yaxis.dtick": 1 if hi - lo <= 8 else 2,
-        }
-
+    limite = max(1.0, float(erros["erro"].abs().max())) + 1.2
+    fig.add_vline(x=0, line={"color": COR_REGUA, "width": 1.5})
+    fig.add_vline(x=media, line={"color": COR_GUIA_ESCURO, "width": 1, "dash": "dot"})
     fig.update_layout(
         **_layout(
-            520,
-            hovermode="closest",
-            dragmode="zoom",
-            margin={"l": 52, "r": 24, "t": 16, "b": 48},
-            xaxis={
-                "type": "date",
-                "range": completo["xaxis.range"],
-                "tickformat": "%d/%m",
-                "gridcolor": COR_GRADE,
-                "zeroline": False,
-            },
-            yaxis={
-                "range": completo["yaxis.range"],
-                "dtick": completo["yaxis.dtick"],
-                "ticksuffix": "%",
-                "gridcolor": COR_GRADE,
-                "zeroline": False,
-            },
+            96 + 27 * len(erros),
+            bargap=0.35,
+            showlegend=False,
+            margin={"l": 140, "r": 40, "t": 56, "b": 44},
+            annotations=[
+                {
+                    "text": f"média {media:+.1f}",
+                    "x": media,
+                    "xref": "x",
+                    "y": 1.0,
+                    "yref": "paper",
+                    "yanchor": "bottom",
+                    "showarrow": False,
+                    "font": {"size": 11},
+                },
+                {
+                    "text": "◀ deu menos votos a Lula que as urnas",
+                    "x": 0,
+                    "xref": "paper",
+                    "y": 1.12,
+                    "yref": "paper",
+                    "xanchor": "left",
+                    "showarrow": False,
+                    "font": {"size": 11},
+                },
+                {
+                    "text": "deu mais votos a Lula que as urnas ▶",
+                    "x": 1,
+                    "xref": "paper",
+                    "y": 1.12,
+                    "yref": "paper",
+                    "xanchor": "right",
+                    "showarrow": False,
+                    "font": {"size": 11},
+                },
+            ],
         )
     )
-    config = {
-        "camadas": {
-            "tendencia": {"mostrar": grupos["tendencia"], "ocultar": []},
-            "mediaMovel": {"mostrar": grupos["mediaMovel"], "ocultar": []},
-            "vantagem": {"mostrar": grupos["vantagem"], "ocultar": grupos["conectores"]},
-            "faixaMensal": {"mostrar": grupos["faixaMensal"], "ocultar": []},
-        },
-        "ativas": ["tendencia"],
-        "zoom": zoom,
-    }
-    return fig, config
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 12}, automargin=True)
+    fig.update_xaxes(
+        range=[-limite, limite],
+        zeroline=False,
+        showgrid=True,
+        gridcolor="rgba(148, 163, 184, 0.14)",
+        ticksuffix=" p.p.",
+        tickfont={"size": 11},
+    )
+    return fig
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ import plotly.graph_objects as go
 from jinja2 import Environment, PackageLoader, select_autoescape
 
 from .charts import (
-    grafico_evolucao,
+    grafico_erro_pesquisas,
     grafico_instituto,
     grafico_intencao_mensal,
     grafico_placar,
@@ -27,18 +27,20 @@ from .config import (
     CSV_PADRAO,
     PERIODO_EXIBIDO,
     REPO_URL_PADRAO,
+    RESULTADO_FINAL,
     SAIDA_PADRAO,
 )
 from .data import carregar
-from .metrics import classificar, medias_mensais, medias_periodos, placar_periodos
+from .metrics import (
+    classificar,
+    erro_ultimas_pesquisas,
+    medias_mensais,
+    medias_periodos,
+    placar_periodos,
+    resumo_erro,
+)
 
 CONFIG_ESTATICO = {"displayModeBar": False, "responsive": True}
-CONFIG_EVOLUCAO = {
-    "displaylogo": False,
-    "responsive": True,
-    "scrollZoom": False,
-    "modeBarButtonsToRemove": ["lasso2d", "select2d", "autoScale2d"],
-}
 BADGES = {
     "lula": {"classe": "badge-lula", "texto": "Lula"},
     "flavio": {"classe": "badge-flavio", "texto": "Flávio"},
@@ -95,6 +97,34 @@ def _ultimo_mes_com_dado(med: pd.DataFrame, coluna: str) -> tuple[pd.Series | No
     pos = med.index.get_loc(disponiveis[-1])
     anterior = med.iloc[pos - 1] if pos > 0 else None
     return med.iloc[pos], anterior
+
+
+def _kpis_erro(r: dict) -> list[dict[str, str]]:
+    """Três cartões do painel de erro das pesquisas."""
+    quem = "subestimaram" if r["media"] < 0 else "superestimaram"
+    return [
+        {
+            "dot": "bg-nulo",
+            "rotulo": "Erro médio (parcela de Lula)",
+            "valor": f"{r['media']:+.1f} p.p.",
+            "classe": "",
+            "sub": f"em média, as pesquisas {quem} Lula",
+        },
+        {
+            "dot": "bg-lula",
+            "rotulo": "Institutos que subestimaram Lula",
+            "valor": f"{r['subestimaram_lula']} de {r['n']}",
+            "classe": "lula-c",
+            "sub": "última pesquisa de cada um",
+        },
+        {
+            "dot": "bg-flavio",
+            "rotulo": "Mais perto do resultado",
+            "valor": str(r["perto_nome"]),
+            "classe": "flavio-c",
+            "sub": f"{r['perto_erro']:+.1f} p.p. · mais longe: {r['longe_nome']} ({r['longe_erro']:+.1f})",
+        },
+    ]
 
 
 def _kpis(med: pd.DataFrame, tipo: str) -> list[dict[str, str]]:
@@ -208,11 +238,12 @@ def construir_site(
     """Lê e valida o CSV, calcula tudo em Python e grava `<saida>/index.html`."""
     csv, saida = Path(csv), Path(saida)
     df = carregar(csv)  # lança DadosInvalidos se houver problema
-    med = medias_mensais(df)  # KPIs, tabelas e zoom: outubro em Out1/Out2
+    med = medias_mensais(df)  # KPIs: outubro em Out1/Out2
     med_geral = medias_periodos(df)  # médias e placar: outubro em quatro semanas (Out 1 a Out 4)
 
-    fig_evolucao, evo_cfg = grafico_evolucao(df)
     fig_instituto, inst_cfg = grafico_instituto(df)
+    erros = erro_ultimas_pesquisas(df, RESULTADO_FINAL)
+    resumo = resumo_erro(erros)
     ultima = df.iloc[-1]
 
     contexto = {
@@ -231,12 +262,12 @@ def construir_site(
         "fig_rejeicao": _figura_html(grafico_rejeicao_mensal(med_geral), "graf-rejeicao", CONFIG_ESTATICO),
         "fig_placar_intencao": _figura_html(grafico_placar(df, "intencao"), "graf-placar-intencao", CONFIG_ESTATICO),
         "fig_placar_rejeicao": _figura_html(grafico_placar(df, "rejeicao"), "graf-placar-rejeicao", CONFIG_ESTATICO),
-        "fig_evolucao": _figura_html(fig_evolucao, "graf-evolucao", CONFIG_EVOLUCAO),
         "fig_instituto": _figura_html(fig_instituto, "graf-instituto", CONFIG_ESTATICO),
-        "evo_cfg": evo_cfg,
+        "fig_erro": _figura_html(grafico_erro_pesquisas(erros, resumo["media"]), "graf-erro", CONFIG_ESTATICO),
+        "erro_kpis": _kpis_erro(resumo),
+        "resultado": {"lula": f"{RESULTADO_FINAL['lula']:.2f}", "flavio": f"{RESULTADO_FINAL['flavio']:.2f}"},
         "inst_cfg": inst_cfg,
         "cores_guia": {"escuro": COR_GUIA_ESCURO, "claro": COR_GUIA_CLARO},
-        "zoom_nomes": list(evo_cfg["zoom"]),
         "institutos": _institutos(df),
         "tabelas": _tabelas(df, med_geral),
     }

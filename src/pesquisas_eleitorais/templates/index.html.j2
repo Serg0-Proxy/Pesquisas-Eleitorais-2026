@@ -129,27 +129,16 @@
     </section>
 
     <section class="panel">
-      <div class="ph"><div><span class="eyebrow">Linha do tempo</span><h2>Evolução das pesquisas</h2>
-        <div class="psub">Cada ponto é uma pesquisa, posicionada pelo último dia de campo</div></div></div>
-      <div class="toolbar">
-        <div class="grp" role="group" aria-label="Camadas">
-          <span class="grp-label">Camadas</span>
-          <button class="chip sm" data-camada="tendencia">Tendência linear</button>
-          <button class="chip sm" data-camada="mediaMovel">Média móvel (3)</button>
-          <button class="chip sm" data-camada="vantagem">Destaque de vantagem</button>
-          <button class="chip sm" data-camada="faixaMensal">Faixa mensal</button>
-        </div>
+      <div class="ph"><div><span class="eyebrow">Pesquisas x resultado</span><h2>Erro das últimas pesquisas</h2>
+        <div class="psub">Última pesquisa de cada instituto feita no 2º turno, comparada ao resultado oficial: Lula {{ resultado.lula }}% × Flávio {{ resultado.flavio }}% dos votos válidos</div></div></div>
+      <div class="kpis sm">
+        {% for k in erro_kpis %}
+        <div class="kpi"><div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div>
+          <div class="kpi-val {{ k.classe }}">{{ k.valor }}</div><div class="kpi-delta">{{ k.sub }}</div></div>
+        {% endfor %}
       </div>
-      <div class="zoom-strip" role="group" aria-label="Zoom por mês">
-        <span class="grp-label">Ir para</span>
-        {% for nome in zoom_nomes %}<button class="chip sm" data-zoom="{{ nome }}">{{ nome }}</button>{% endfor %}
-      </div>
-      <div class="legend">
-        <span><i class="dot bg-lula"></i>Lula</span>
-        <span><i class="dot bg-flavio"></i>Flávio</span>
-      </div>
-      <div class="grafico">{{ fig_evolucao|safe }}</div>
-      <p class="hint">Arraste sobre o gráfico para ampliar uma área · clique duas vezes para voltar à visão completa · passe o mouse sobre um ponto para ver o instituto.</p>
+      <div class="grafico">{{ fig_erro|safe }}</div>
+      <p class="nota">Erro = parcela de Lula nos votos válidos da pesquisa (Lula ÷ Lula + Flávio) menos a do resultado oficial, em pontos percentuais. Valor negativo: a pesquisa deu menos votos a Lula do que as urnas.</p>
     </section>
 
   </div>
@@ -217,7 +206,6 @@
 <script>
 /* JavaScript mínimo: navegação e aplicação das configurações calculadas em Python.
    Nenhum cálculo ou gráfico é feito aqui. */
-const EVO = {{ evo_cfg|tojson }};
 const INST = {{ inst_cfg|tojson }};
 const GUIA = {{ cores_guia|tojson }};
 const $ = (s, r = document) => r.querySelector(s);
@@ -269,31 +257,6 @@ $$('[data-vista]').forEach(btn => btn.addEventListener('click', () => {
   document.getElementById(v + '-todos').hidden = btn.dataset.alvo !== 'todos';
   redimensionar();
 }));
-
-// evolução: camadas (tendência, média móvel, vantagem, faixa mensal)
-const evo = document.getElementById('graf-evolucao');
-$$('[data-camada]').forEach(btn => {
-  const cfg = EVO.camadas[btn.dataset.camada];
-  btn.classList.toggle('active', EVO.ativas.includes(btn.dataset.camada));
-  btn.addEventListener('click', () => {
-    const ligar = !btn.classList.contains('active');
-    btn.classList.toggle('active', ligar);
-    if (cfg.mostrar.length) Plotly.restyle(evo, { visible: ligar }, cfg.mostrar);
-    if (cfg.ocultar.length) Plotly.restyle(evo, { visible: !ligar }, cfg.ocultar);
-  });
-});
-
-// evolução: zoom por mês
-function marcarZoom(nome) { $$('[data-zoom]').forEach(b => b.classList.toggle('active', b.dataset.zoom === nome)); }
-$$('[data-zoom]').forEach(btn => btn.addEventListener('click', () => {
-  Plotly.relayout(evo, EVO.zoom[btn.dataset.zoom]);
-  marcarZoom(btn.dataset.zoom);
-}));
-marcarZoom('Tudo');
-evo.on('plotly_relayout', ev => {
-  if (ev['xaxis.autorange']) { Plotly.relayout(evo, EVO.zoom['Tudo']); marcarZoom('Tudo'); }  // duplo clique
-  else if (ev['xaxis.range[0]'] !== undefined) marcarZoom(null);                              // zoom por arraste
-});
 </script>
 </body>
 </html>

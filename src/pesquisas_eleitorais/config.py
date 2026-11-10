@@ -8,8 +8,9 @@ from pathlib import Path
 ANO = 2026
 PERIODO_EXIBIDO = "Jan–Out 2026"  # texto do subtítulo (a coleta segue até o 2º turno)
 
-# TODO(dados): rejeição ainda não encontrada nas matérias que noticiaram estas pesquisas —
-# conferir se saiu depois (ou no PDF/metodologia completa) e preencher rej_lula/rej_flavio.
+# LIMITAÇÕES CONHECIDAS DOS DADOS (projeto encerrado após o 2º turno, 25/10/2026)
+# Pesquisas cujas matérias não divulgaram a rejeição (rej_lula/rej_flavio ficam vazios), e
+# observações sobre como algumas linhas foram montadas (ajustes de nulo, fontes únicas etc.).
 # (Rejeições já preenchidas em 22/10/2026: PoderData/Aya 5-7, 10-12, 16-18 e 19-21/10; Ipespe 6-8 e
 # 13-15/10; Quaest 2-3 e 10-13/10; Indexa 13-14/10; Palver 10-13 e 18-20/10; Datafolha 13-14/10;
 # Futura/Apex 14-15 e 19-20/10; MDA/CNT 13-15/10; BTG/Nexus 16-18/10; Meio/Ideia 15-19/10.)
@@ -43,7 +44,7 @@ PERIODO_EXIBIDO = "Jan–Out 2026"  # texto do subtítulo (a coleta segue até o
 #   - Veritá, 18-22/10/2026 (BR-06070/2026): sem rejeição; nulo=2,3 (1,4 + 0,9); instituto novo. As rodadas
 #     de 12-16/10 e 15-19/10 (BR-06396/2026) só divulgaram votos válidos (51,1/48,9 e 50,7/49,3), sem
 #     totais, e NÃO foram adicionadas
-# Observações de dados (sem rejeição pendente):
+# Observações sobre linhas específicas:
 #   - AtlasIntel, 18-23/10/2026 (BR-06380/2026): sem rejeição; nulo=1,7 (branco/nulo/NS)
 #   - Veritá, 19-23/10/2026: sem rejeição; nulo=4,1 (100 - 49,44 - 46,46); válidos 51,56/48,44 batem
 #   - Futura, 23-24/10/2026 (BR-09726/2026): totais da Exame (48,2/47,9; branco/nulo 2,3 + indecisos 1,6),
@@ -148,11 +149,12 @@ MESES_NOME = dict(
 # Nos gráficos de média e no placar, outubro não usa "Out1/Out2": vira uma divisão por SEMANA
 # ("Out 1" a "Out 4"), e cada semana termina no domingo (04/10, dia do 1º turno; 11/10; 18/10 e
 # 25/10, dia do 2º turno). Ex.: "Out 2" reúne as pesquisas de 05 a 11/10. Os demais meses seguem
-# como mês civil. KPIs, tabelas e zoom da evolução continuam com Out1/Out2.
+# como mês civil. Só os KPIs continuam com Out1/Out2.
 MES_OUTUBRO = 10
 
 # Resultado oficial do 2º turno (TSE, 100% das seções totalizadas, 25/10/2026), em % dos votos válidos.
 # Aparece em uma caixinha, ao lado da dos votos válidos, nos gráficos de intenção, para comparação.
+DATA_1_TURNO = date(2026, 10, 4)  # pesquisas de antes dessa data não entram na comparação com o resultado
 RESULTADO_FINAL = {"data": date(2026, 10, 25), "lula": 51.79, "flavio": 48.21}
 MAX_DOMINGOS = 5  # outubro de 2026 tem quatro; o quinto só existiria com dias 26–31 (nunca usado)
 
@@ -277,12 +279,11 @@ COR_GUIA_ESCURO = "rgba(167, 139, 250, 0.38)"  # violeta fraco
 COR_GUIA_CLARO = "rgba(124, 58, 237, 0.30)"
 ESPESSURA_GUIA = 0.8
 COR_REGUA = "rgba(148, 163, 184, 0.45)"  # risquinhos entre os períodos, no eixo x
-# Placar (barras): mesmo visual dos cartões "Por mês", em menor escala: fundo translúcido com
-# borda e número na cor cheia, sem pontas arredondadas
-COR_PLACAR_LULA = "rgba(239, 68, 68, 0.26)"
-COR_PLACAR_EMPATE = "rgba(100, 116, 139, 0.26)"
-COR_PLACAR_FLAVIO = "rgba(59, 130, 246, 0.26)"
-COR_PLACAR_LULA_LINHA = "#ef4444"
-COR_PLACAR_EMPATE_LINHA = "#64748b"
-COR_PLACAR_FLAVIO_LINHA = "#3b82f6"
+# Placar (barras): uma caixinha por pesquisa, pintada por dentro, com borda clara fina entre elas
+COR_PLACAR_LULA = "rgba(239, 68, 68, 0.88)"
+COR_PLACAR_EMPATE = "rgba(100, 116, 139, 0.80)"
+COR_PLACAR_FLAVIO = "rgba(59, 130, 246, 0.88)"
+COR_PLACAR_LULA_LINHA = "rgba(255, 255, 255, 0.34)"
+COR_PLACAR_EMPATE_LINHA = "rgba(255, 255, 255, 0.34)"
+COR_PLACAR_FLAVIO_LINHA = "rgba(255, 255, 255, 0.34)"
 FONTE = "Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif"

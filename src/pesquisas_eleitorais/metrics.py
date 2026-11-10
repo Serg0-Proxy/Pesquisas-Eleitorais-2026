@@ -8,10 +8,9 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-import numpy as np
 import pandas as pd
 
-from .config import MESES, MESES_NOME, PERIODOS_GERAIS, PERIODOS_GERAIS_ABREV, PERIODOS_GERAIS_NOME
+from .config import DATA_1_TURNO, MESES, MESES_NOME, PERIODOS_GERAIS, PERIODOS_GERAIS_ABREV, PERIODOS_GERAIS_NOME
 
 Tipo = Literal["intencao", "rejeicao"]
 Vantagem = Literal["lula", "flavio", "empate"]
@@ -162,42 +161,49 @@ def placar_periodos(df: pd.DataFrame, tipo: Tipo) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# Séries para o gráfico de evolução
+# Erro das pesquisas em relação ao resultado oficial
 # ---------------------------------------------------------------------------
-def tendencia_linear(df: pd.DataFrame, coluna: str) -> tuple[float, float]:
-    """Reta de mínimos quadrados (coeficiente angular, intercepto) sobre o dia do ano."""
-    v = df[df[coluna].notna()]
-    angular, intercepto = np.polyfit(v["dia_do_ano"], v[coluna], 1)
-    return float(angular), float(intercepto)
+def erro_ultimas_pesquisas(df: pd.DataFrame, resultado: dict) -> pd.DataFrame:
+    """Última pesquisa de cada instituto feita no 2º turno, comparada ao resultado oficial.
 
+    Entram só as pesquisas entre o 1º turno e o dia da eleição: um instituto cuja última pesquisa é
+    anterior a isso (meses antes) não tem o que comparar com o resultado e fica de fora.
 
-def media_movel(df: pd.DataFrame, coluna: str, janela: int = 3) -> pd.DataFrame:
-    """Média móvel das últimas `janela` pesquisas (colunas: data, valor)."""
-    v = df[df[coluna].notna()].sort_values("data", kind="stable")
-    return pd.DataFrame({"data": v["data"], "valor": v[coluna].rolling(janela, min_periods=1).mean()})
-
-
-def faixa_mensal(df: pd.DataFrame, coluna: str) -> pd.DataFrame:
-    """Mínimo e máximo por mês (só meses com 2+ pesquisas).
-
-    `inicio`/`fim` usam a primeira e a última data das pesquisas do próprio grupo — não o
-    1º e o último dia do mês civil — porque outubro é dividido em dois grupos ("Out1" e
-    "Out2"; ver `mes_da_data`) e cada um deve desenhar a faixa só sobre os dias que cobre.
+    A comparação é em votos válidos (cada candidato sobre a soma dos dois). `erro` é a parcela de
+    Lula na pesquisa menos a do resultado, em pontos percentuais: negativo quer dizer que a pesquisa
+    deu menos votos a Lula do que as urnas deram. Ordenado do mais negativo ao mais positivo.
     """
-    linhas = []
-    for mes, g in df[df[coluna].notna()].groupby("mes"):
-        if len(g) < 2:
-            continue
-        linhas.append(
-            {
-                "mes": mes,
-                "inicio": g["data"].min(),
-                "fim": g["data"].max(),
-                "minimo": float(g[coluna].min()),
-                "maximo": float(g[coluna].max()),
-            }
-        )
-    return pd.DataFrame(linhas, columns=["mes", "inicio", "fim", "minimo", "maximo"])
+    no_2_turno = (df["data"] > pd.Timestamp(DATA_1_TURNO)) & (df["data"] <= pd.Timestamp(resultado["data"]))
+    ate = df[no_2_turno]
+    ult = ate.sort_values(["data", "ord"]).groupby("instituto").tail(1)
+    validos_lula = ult["lula"] / (ult["lula"] + ult["flavio"]) * 100
+    erros = pd.DataFrame(
+        {
+            "instituto": ult["instituto"],
+            "data": ult["data"],
+            "lula": ult["lula"],
+            "flavio": ult["flavio"],
+            "validos_lula": validos_lula,
+            "validos_flavio": 100 - validos_lula,
+            "erro": validos_lula - resultado["lula"],
+        }
+    )
+    return erros.sort_values("erro").reset_index(drop=True)
+
+
+def resumo_erro(erros: pd.DataFrame) -> dict[str, float | int | str]:
+    """Números-resumo do erro: média, quantos subestimaram Lula, o mais perto e o mais longe."""
+    abs_erro = erros["erro"].abs()
+    perto, longe = erros.loc[abs_erro.idxmin()], erros.loc[abs_erro.idxmax()]
+    return {
+        "n": len(erros),
+        "media": float(erros["erro"].mean()),
+        "subestimaram_lula": int((erros["erro"] < 0).sum()),
+        "perto_nome": str(perto["instituto"]),
+        "perto_erro": float(perto["erro"]),
+        "longe_nome": str(longe["instituto"]),
+        "longe_erro": float(longe["erro"]),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -253,13 +259,3 @@ def eixo_intencao(lula_flavio: Iterable[float], nulos: Iterable[float]) -> EixoI
     y2_max = next((v for v in (40, 50, 60, 80, 100, 120, 150) if max_nulo / v <= limite), 150)
     ate = math.ceil(max_nulo / 10) * 10
     return EixoIntencao(lo, hi, passo_para(hi - lo), y2_max, tuple(range(10, ate + 1, 10)))
-
-
-def ajustar_y(valores: Iterable[float]) -> tuple[int, int]:
-    """Faixa Y que enquadra os valores visíveis num zoom (mínimo de 4 pontos de altura)."""
-    v = list(valores)
-    lo, hi = math.floor(min(v) - 1), math.ceil(max(v) + 1)
-    if hi - lo < 4:
-        centro = (lo + hi) / 2
-        lo, hi = math.floor(centro - 2), math.ceil(centro + 2)
-    return lo, hi
