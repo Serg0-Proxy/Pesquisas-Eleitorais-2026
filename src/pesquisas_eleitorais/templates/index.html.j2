@@ -12,69 +12,108 @@
 </head>
 <body>
 
-<div class="topbar"><div class="topbar-in">
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-      <defs><clipPath id="lgClip"><rect width="32" height="32" rx="9"/></clipPath></defs>
+{% macro cartoes(lista, sm=False) %}
+<div class="kpis{{ ' sm' if sm else '' }}">
+  {% for k in lista %}
+  <div class="kpi{{ ' k-lula' if k.classe == 'lula-c' else (' k-flavio' if k.classe == 'flavio-c' else '') }}">
+    <div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div>
+    <div class="kpi-val">{{ k.valor }}</div>
+    {% if k.sub %}<div class="kpi-delta">{{ k.sub }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+<aside class="rail" aria-label="Menu principal">
+  <div class="rail-logo">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <defs><clipPath id="lgClip"><rect width="32" height="32" rx="10"/></clipPath></defs>
       <g clip-path="url(#lgClip)"><rect width="32" height="32" style="fill:var(--flavio)"/><path d="M0 0h32L0 32z" style="fill:var(--lula)"/></g>
       <path d="M8.5 21.5l5-5.5 3.2 3.2 6-7.2" stroke="#fff" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <div><div class="brand-name">Pesquisas 2026</div><div class="brand-sub">2º turno · Lula × Flávio</div></div>
   </div>
-  <nav class="tabs" aria-label="Seções">
-    <button class="tab active" data-tab="geral">Quadro geral</button>
-    <button class="tab" data-tab="instituto">Por instituto</button>
-    <button class="tab" data-tab="tabela">Tabela completa</button>
+  <nav class="rail-nav">
+    <button class="rail-btn active" data-page="visao" data-rotulo="Visão geral" aria-label="Visão geral"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
+    <button class="rail-btn" data-page="placar" data-rotulo="Placar" aria-label="Placar"><svg viewBox="0 0 24 24"><path d="M5 21V10M12 21V4M19 21v-7"/></svg></button>
+    <button class="rail-btn" data-page="institutos" data-rotulo="Por instituto" aria-label="Por instituto"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.4"/><path d="M17 14.2c2.5.3 4.5 2.4 4.5 5.3"/></svg></button>
+    <button class="rail-btn" data-page="erro" data-rotulo="Erro das pesquisas" aria-label="Erro das pesquisas"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg></button>
+    <button class="rail-btn" data-page="tabela" data-rotulo="Tabela completa" aria-label="Tabela completa"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 4v16"/></svg></button>
   </nav>
-</div></div>
+  <div class="rail-foot">
+    <a class="rail-btn" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer" data-rotulo="Código no GitHub" aria-label="Código no GitHub"><svg viewBox="0 0 24 24"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/></svg></a>
+  </div>
+</aside>
 
 <main class="app">
-  <header class="hero">
-    <span class="eyebrow">Eleições 2026 · Presidente</span>
-    <h1>Pesquisas eleitorais 2026 — 2º turno</h1>
-    <p class="subtitle">Intenção de voto, rejeição e médias mensais · {{ periodo }}</p>
-    <div class="hero-stats">
-      <span class="stat-pill"><b>{{ n_pesquisas }}</b> pesquisas</span>
-      <span class="stat-pill"><b>{{ n_institutos }}</b> institutos</span>
-      <span class="stat-pill">Última: <b>{{ ultima.data }}</b> · {{ ultima.instituto }}</span>
+  <div class="topline">
+    <div class="fileinfo"><b>pesquisas.csv</b><br>{{ n_pesquisas }} pesquisas · {{ n_institutos }} institutos · última: {{ ultima.data }} ({{ ultima.instituto }})</div>
+    <div class="head-actions">
+      <a class="btn primario" href="{{ csv_uri }}" download="pesquisas.csv">Baixar CSV</a>
+      <a class="btn" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer">Código no GitHub</a>
     </div>
-    <div class="hero-links">
-      <a class="chip" href="{{ csv_uri }}" download="pesquisas.csv">Baixar CSV</a>
-      <a class="chip" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer">Código no GitHub</a>
+  </div>
+
+  <!-- =================== VISÃO GERAL =================== -->
+  <section id="page-visao">
+    <header class="page-head">
+      <h1>Visão geral</h1>
+      <div class="pills" data-grupo="visao">
+        <button class="pill active" data-alvo="visao-intencao">Intenção de voto</button>
+        <button class="pill" data-alvo="visao-rejeicao">Rejeição</button>
+      </div>
+    </header>
+    <p class="lead">2º turno · Lula × Flávio · médias por período, com outubro dividido por semana · {{ periodo }}</p>
+
+    <div id="visao-intencao" data-pg="visao">
+      {{ cartoes(kpis_intencao) }}
+      <section class="panel">
+        <div class="ph"><div><span class="eyebrow">Médias por período</span><h2>Intenção de voto</h2>
+          <div class="psub">Lula × Flávio, com a linha de Nulo/Branco/NS em eixo próprio</div></div></div>
+        <div class="legend">
+          <span><i class="dot bg-lula"></i>Lula</span>
+          <span><i class="dot bg-flavio"></i>Flávio</span>
+          <span><i class="dot bg-nulo"></i>Nulo/Branco/NS (eixo à direita)</span>
+        </div>
+        <div class="grafico">{{ fig_intencao|safe }}</div>
+      </section>
     </div>
-  </header>
 
-  <!-- =================== QUADRO GERAL =================== -->
-  <div id="tab-geral">
+    <div id="visao-rejeicao" data-pg="visao" hidden>
+      {{ cartoes(kpis_rejeicao) }}
+      <section class="panel">
+        <div class="ph"><div><span class="eyebrow">Médias por período</span><h2>Rejeição</h2>
+          <div class="psub">Quem os eleitores dizem que não votariam de jeito nenhum</div></div></div>
+        <div class="legend">
+          <span><i class="dot bg-lula"></i>Rejeição Lula</span>
+          <span><i class="dot bg-flavio"></i>Rejeição Flávio</span>
+        </div>
+        <div class="grafico">{{ fig_rejeicao|safe }}</div>
+      </section>
+    </div>
+  </section>
 
-    <section class="panel">
-      <div class="ph"><div><span class="eyebrow">Médias por período · outubro por semana</span><h2>Intenção de voto</h2>
-        <div class="psub">2º turno · Lula × Flávio, com a linha de Nulo/Branco/NS em eixo próprio</div></div></div>
-      <div class="kpis">
-        {% for k in kpis_intencao %}
-        <div class="kpi"><div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div>
-          <div class="kpi-val {{ k.classe }}">{{ k.valor }}</div><div class="kpi-delta">{{ k.sub }}</div></div>
-        {% endfor %}
+  <!-- =================== PLACAR =================== -->
+  <section id="page-placar" hidden>
+    <header class="page-head">
+      <h1>Placar</h1>
+      <div class="pills" data-grupo="placar">
+        <button class="pill active" data-alvo="placar-intencao">Intenção de voto</button>
+        <button class="pill" data-alvo="placar-rejeicao">Rejeição</button>
       </div>
-      <div class="legend">
-        <span><i class="dot bg-lula"></i>Lula</span>
-        <span><i class="dot bg-flavio"></i>Flávio</span>
-        <span><i class="dot bg-nulo"></i>Nulo/Branco/NS (eixo à direita)</span>
-      </div>
-      <div class="grafico">{{ fig_intencao|safe }}</div>
-    </section>
+    </header>
+    <p class="lead">Quantas pesquisas mostram vantagem de cada lado, fora da margem de erro</p>
 
-    <section class="panel">
+    <section class="panel" id="placar-intencao" data-pg="placar">
       <div class="ph">
-        <div><span class="eyebrow">Placar</span><h2>Placar mensal de intenção</h2>
+        <div><span class="eyebrow">Placar</span><h2>Placar de intenção</h2>
           <div class="psub">Pesquisas com vantagem fora da margem de erro</div></div>
         <div class="ph-tools">
-          <button class="chip active" data-vista="pv" data-alvo="mes">Por mês</button>
-          <button class="chip" data-vista="pv" data-alvo="todos">Todos os meses</button>
+          <button class="chip active" data-vista="pv" data-alvo="mes">Por período</button>
+          <button class="chip" data-vista="pv" data-alvo="todos">Todos os períodos</button>
         </div>
       </div>
       <div id="pv-mes">
-        <select class="select" id="sel-pv" aria-label="Mês">
+        <select class="select" id="sel-pv" aria-label="Período">
           {% for c in placar_intencao %}<option value="{{ c.mes_nome }}"{% if loop.last %} selected{% endif %}>{{ c.mes_nome }}</option>{% endfor %}
         </select>
         {% for c in placar_intencao %}
@@ -88,33 +127,17 @@
       <div id="pv-todos" hidden><div class="grafico">{{ fig_placar_intencao|safe }}</div></div>
     </section>
 
-    <section class="panel">
-      <div class="ph"><div><span class="eyebrow">Médias por período · outubro por semana</span><h2>Rejeição</h2>
-        <div class="psub">Quem os eleitores dizem que não votariam de jeito nenhum</div></div></div>
-      <div class="kpis">
-        {% for k in kpis_rejeicao %}
-        <div class="kpi"><div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div>
-          <div class="kpi-val {{ k.classe }}">{{ k.valor }}</div><div class="kpi-delta">{{ k.sub }}</div></div>
-        {% endfor %}
-      </div>
-      <div class="legend">
-        <span><i class="dot bg-lula"></i>Rejeição Lula</span>
-        <span><i class="dot bg-flavio"></i>Rejeição Flávio</span>
-      </div>
-      <div class="grafico">{{ fig_rejeicao|safe }}</div>
-    </section>
-
-    <section class="panel">
+    <section class="panel" id="placar-rejeicao" data-pg="placar" hidden>
       <div class="ph">
         <div><span class="eyebrow">Placar</span><h2>Placar de rejeição</h2>
           <div class="psub">Quem aparece mais rejeitado, dentro da margem de erro</div></div>
         <div class="ph-tools">
-          <button class="chip active" data-vista="pr" data-alvo="mes">Por mês</button>
-          <button class="chip" data-vista="pr" data-alvo="todos">Todos os meses</button>
+          <button class="chip active" data-vista="pr" data-alvo="mes">Por período</button>
+          <button class="chip" data-vista="pr" data-alvo="todos">Todos os períodos</button>
         </div>
       </div>
       <div id="pr-mes">
-        <select class="select" id="sel-pr" aria-label="Mês">
+        <select class="select" id="sel-pr" aria-label="Período">
           {% for c in placar_rejeicao %}<option value="{{ c.mes_nome }}"{% if loop.last %} selected{% endif %}>{{ c.mes_nome }}</option>{% endfor %}
         </select>
         {% for c in placar_rejeicao %}
@@ -127,38 +150,22 @@
       </div>
       <div id="pr-todos" hidden><div class="grafico">{{ fig_placar_rejeicao|safe }}</div></div>
     </section>
-
-    <section class="panel">
-      <div class="ph"><div><span class="eyebrow">Pesquisas x resultado</span><h2>Erro das últimas pesquisas</h2>
-        <div class="psub">Última pesquisa de cada instituto feita no 2º turno, comparada ao resultado oficial: Lula {{ resultado.lula }}% × Flávio {{ resultado.flavio }}% dos votos válidos</div></div></div>
-      <div class="kpis sm">
-        {% for k in erro_kpis %}
-        <div class="kpi"><div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div>
-          <div class="kpi-val {{ k.classe }}">{{ k.valor }}</div><div class="kpi-delta">{{ k.sub }}</div></div>
-        {% endfor %}
-      </div>
-      <div class="grafico">{{ fig_erro|safe }}</div>
-      <p class="nota">Erro = parcela de Lula nos votos válidos da pesquisa (Lula ÷ Lula + Flávio) menos a do resultado oficial, em pontos percentuais. Valor negativo: a pesquisa deu menos votos a Lula do que as urnas.</p>
-    </section>
-
-  </div>
+  </section>
 
   <!-- =================== POR INSTITUTO =================== -->
-  <div id="tab-instituto" hidden>
+  <section id="page-institutos" hidden>
+    <header class="page-head"><h1>Por instituto</h1></header>
+    <p class="lead">Histórico completo de intenção de voto e de rejeição de cada instituto, pesquisa a pesquisa</p>
     <select class="select grande" id="sel-instituto" aria-label="Instituto">
       {% for i in institutos %}<option value="{{ i.nome }}">{{ i.nome }}</option>{% endfor %}
     </select>
 
     {% for i in institutos %}
-    <div class="kpis sm" data-grupo="inst" data-chave="{{ i.nome }}"{% if not loop.first %} hidden{% endif %}>
-      {% for k in i.kpis %}
-      <div class="kpi"><div class="kpi-label"><i class="dot {{ k.dot }}"></i>{{ k.rotulo }}</div><div class="kpi-val {{ k.classe }}">{{ k.valor }}</div></div>
-      {% endfor %}
-    </div>
+    <div data-grupo="inst" data-chave="{{ i.nome }}"{% if not loop.first %} hidden{% endif %}>{{ cartoes(i.kpis, true) }}</div>
     {% endfor %}
 
     <section class="panel">
-      <div class="ph"><div><span class="eyebrow">Evolução por pesquisa</span><h2>Por instituto</h2><div class="psub">Escolha o instituto para ver o histórico completo de intenção de voto e rejeição</div></div></div>
+      <div class="ph"><div><span class="eyebrow">Evolução por pesquisa</span><h2>Por instituto</h2><div class="psub">Escolha o instituto para ver o histórico de intenção de voto e de rejeição</div></div></div>
       <div class="legend">
         <span><i class="dot bg-lula"></i>Lula</span>
         <span><i class="dot bg-flavio"></i>Flávio</span>
@@ -166,11 +173,24 @@
       </div>
       <div class="grafico">{{ fig_instituto|safe }}</div>
     </section>
-  </div>
+  </section>
+
+  <!-- =================== ERRO DAS PESQUISAS =================== -->
+  <section id="page-erro" hidden>
+    <header class="page-head"><h1>Erro das pesquisas</h1></header>
+    <p class="lead">Última pesquisa de cada instituto feita no 2º turno, comparada ao resultado oficial: Lula {{ resultado.lula }}% × Flávio {{ resultado.flavio }}% dos votos válidos</p>
+    {{ cartoes(erro_kpis, true) }}
+    <section class="panel">
+      <div class="ph"><div><span class="eyebrow">Pesquisas x resultado</span><h2>Erro por instituto</h2></div></div>
+      <div class="grafico">{{ fig_erro|safe }}</div>
+      <p class="nota">Erro = parcela de Lula nos votos válidos da pesquisa (Lula ÷ Lula + Flávio) menos a do resultado oficial, em pontos percentuais. Valor negativo: a pesquisa deu menos votos a Lula do que as urnas.</p>
+    </section>
+  </section>
 
   <!-- =================== TABELA COMPLETA =================== -->
-  <div id="tab-tabela" hidden>
-    <p class="psub" style="margin-bottom:14px">Dados lidos de <code>data/pesquisas.csv</code>. <a href="{{ csv_uri }}" download="pesquisas.csv">Baixar CSV</a> · <a href="{{ medias_uri }}" download="medias_mensais.csv">Baixar médias mensais</a></p>
+  <section id="page-tabela" hidden>
+    <header class="page-head"><h1>Tabela completa</h1></header>
+    <p class="tbl-nota">Dados lidos de <code>data/pesquisas.csv</code>. <a href="{{ csv_uri }}" download="pesquisas.csv">Baixar CSV</a> · <a href="{{ medias_uri }}" download="medias_periodos.csv">Baixar médias por período</a></p>
     {% for m in tabelas %}
     <section class="panel">
       <div class="tbl-head"><h2>{{ m.mes_nome }}</h2><span>{{ m.n }} {{ 'pesquisa' if m.n == 1 else 'pesquisas' }}</span></div>
@@ -180,7 +200,7 @@
           <tbody>
             {% for r in m.linhas %}
             <tr>
-              <td>{{ r.data }}</td><td style="font-weight:500">{{ r.instituto }}</td>
+              <td>{{ r.data }}</td><td style="font-weight:600">{{ r.instituto }}</td>
               <td>{% if r.lula is not none %}<div class="bar-cell"><div class="bar lula-bar" style="width:{{ r.lula_w }}px"></div>{{ r.lula }}%</div>{% else %}—{% endif %}</td>
               <td>{% if r.flavio is not none %}<div class="bar-cell"><div class="bar flavio-bar" style="width:{{ r.flavio_w }}px"></div>{{ r.flavio }}%</div>{% else %}—{% endif %}</td>
               <td>{{ r.nulo ~ '%' if r.nulo is not none else '—' }}</td>
@@ -195,7 +215,7 @@
       </div>
     </section>
     {% endfor %}
-  </div>
+  </section>
 
   <footer class="rodape">
     <span>Gerado em {{ gerado_em }} com Python (pandas + Plotly + Jinja2). Dados em <a href="{{ csv_uri }}" download="pesquisas.csv">CSV</a>.</span>
@@ -207,7 +227,6 @@
 /* JavaScript mínimo: navegação e aplicação das configurações calculadas em Python.
    Nenhum cálculo ou gráfico é feito aqui. */
 const INST = {{ inst_cfg|tojson }};
-const GUIA = {{ cores_guia|tojson }};
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -215,24 +234,26 @@ function redimensionar() {
   $$('.js-plotly-plot').forEach(gd => { if (gd.offsetParent !== null) Plotly.Plots.resize(gd); });
 }
 
-// linha-guia do hover: cor definida em Python (config.py); aqui só escolhemos a do tema atual
-const temaEscuro = matchMedia('(prefers-color-scheme: dark)');
-function aplicarGuia() {
-  const cor = temaEscuro.matches ? GUIA.escuro : GUIA.claro;
-  ['graf-intencao', 'graf-rejeicao'].forEach(id => Plotly.relayout(id, { 'xaxis.spikecolor': cor }));
-  Plotly.relayout('graf-instituto', { 'xaxis.spikecolor': cor, 'xaxis2.spikecolor': cor });
-}
-aplicarGuia();
-temaEscuro.addEventListener('change', aplicarGuia);
-
-// abas
-$$('.tab').forEach(btn => btn.addEventListener('click', () => {
-  $$('.tab').forEach(b => b.classList.toggle('active', b === btn));
-  ['geral', 'instituto', 'tabela'].forEach(t => { $('#tab-' + t).hidden = t !== btn.dataset.tab; });
+// menu lateral: uma página por vez (a página fica no endereço, por exemplo #erro)
+const PAGINAS = ['visao', 'placar', 'institutos', 'erro', 'tabela'];
+function irPara(pagina, rolar = true) {
+  if (!PAGINAS.includes(pagina)) pagina = 'visao';
+  PAGINAS.forEach(p => { document.getElementById('page-' + p).hidden = p !== pagina; });
+  $$('.rail-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === pagina));
+  try { history.replaceState(null, '', '#' + pagina); } catch (e) { location.hash = pagina; }
+  if (rolar) window.scrollTo(0, 0);
   redimensionar();
-}));
+}
+$$('.rail-btn[data-page]').forEach(btn => btn.addEventListener('click', () => irPara(btn.dataset.page)));
 
-// selects que mostram um bloco por vez (placares por mês e cards de instituto)
+// abas em forma de pílula (intenção x rejeição): mostram um bloco por vez
+$$('.pills').forEach(grupo => $$('.pill', grupo).forEach(btn => btn.addEventListener('click', () => {
+  $$('.pill', grupo).forEach(b => b.classList.toggle('active', b === btn));
+  $$('[data-pg="' + grupo.dataset.grupo + '"]').forEach(el => { el.hidden = el.id !== btn.dataset.alvo; });
+  redimensionar();
+})));
+
+// selects que mostram um bloco por vez (placares por período e cartões de instituto)
 function ligarSelect(selId, grupo, aoMudar) {
   const sel = document.getElementById(selId);
   const aplicar = () => {
@@ -249,7 +270,7 @@ ligarSelect('sel-instituto', 'inst', nome => {
   Plotly.update('graf-instituto', { visible: c.visible }, c.layout);
 });
 
-// placar: "por mês" x "todos os meses"
+// placar: "por período" x "todos os períodos"
 $$('[data-vista]').forEach(btn => btn.addEventListener('click', () => {
   const v = btn.dataset.vista;
   $$('[data-vista="' + v + '"]').forEach(b => b.classList.toggle('active', b === btn));
@@ -257,6 +278,8 @@ $$('[data-vista]').forEach(btn => btn.addEventListener('click', () => {
   document.getElementById(v + '-todos').hidden = btn.dataset.alvo !== 'todos';
   redimensionar();
 }));
+
+irPara(location.hash.slice(1), false);
 </script>
 </body>
 </html>

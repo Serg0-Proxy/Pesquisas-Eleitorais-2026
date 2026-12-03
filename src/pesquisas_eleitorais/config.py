@@ -149,7 +149,7 @@ MESES_NOME = dict(
 # Nos gráficos de média e no placar, outubro não usa "Out1/Out2": vira uma divisão por SEMANA
 # ("Out 1" a "Out 4"), e cada semana termina no domingo (04/10, dia do 1º turno; 11/10; 18/10 e
 # 25/10, dia do 2º turno). Ex.: "Out 2" reúne as pesquisas de 05 a 11/10. Os demais meses seguem
-# como mês civil. Só os KPIs continuam com Out1/Out2.
+# como mês civil. Cartões, gráficos, placar e tabela usam a mesma divisão.
 MES_OUTUBRO = 10
 
 # Resultado oficial do 2º turno (TSE, 100% das seções totalizadas, 25/10/2026), em % dos votos válidos.
@@ -273,10 +273,8 @@ HOVER_BORDA = "rgba(255, 255, 255, 0.22)"
 HOVER_TEXTO = "#f1f5f9"
 HOVER_LULA = "#fca5a5"  # tons claros de Lula/Flávio para ler bem sobre o fundo da caixinha
 HOVER_FLAVIO = "#93c5fd"
-# Linha-guia vertical do hover: violeta fraca e fina, presa aos pontos. O HTML só troca entre a
-# cor do tema escuro e a do claro, conforme o navegador.
+# Linha-guia vertical do hover: violeta fraca e fina, presa aos pontos.
 COR_GUIA_ESCURO = "rgba(167, 139, 250, 0.38)"  # violeta fraco
-COR_GUIA_CLARO = "rgba(124, 58, 237, 0.30)"
 ESPESSURA_GUIA = 0.8
 COR_REGUA = "rgba(148, 163, 184, 0.45)"  # risquinhos entre os períodos, no eixo x
 # Placar (barras): uma caixinha por pesquisa, pintada por dentro, com borda clara fina entre elas

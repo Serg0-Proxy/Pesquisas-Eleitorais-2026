@@ -22,8 +22,6 @@ from .charts import (
     lista_institutos,
 )
 from .config import (
-    COR_GUIA_CLARO,
-    COR_GUIA_ESCURO,
     CSV_PADRAO,
     PERIODO_EXIBIDO,
     REPO_URL_PADRAO,
@@ -34,7 +32,6 @@ from .data import carregar
 from .metrics import (
     classificar,
     erro_ultimas_pesquisas,
-    medias_mensais,
     medias_periodos,
     placar_periodos,
     resumo_erro,
@@ -65,8 +62,8 @@ def _variacao(atual: float, anterior: float | None) -> str:
         return ""
     d = atual - anterior
     if abs(d) < 0.05:
-        return "= vs. mês anterior"
-    return f"{'▲' if d > 0 else '▼'} {abs(d):.1f} pp vs. mês anterior"
+        return "= vs. período anterior"
+    return f"{'▲' if d > 0 else '▼'} {abs(d):.1f} pp vs. período anterior"
 
 
 def _figura_html(fig: go.Figure, div_id: str, config: dict[str, Any]) -> str:
@@ -84,12 +81,11 @@ def _tag_plotly(offline: bool) -> str:
 # Blocos de contexto para o template
 # ---------------------------------------------------------------------------
 def _ultimo_mes_com_dado(med: pd.DataFrame, coluna: str) -> tuple[pd.Series | None, pd.Series | None]:
-    """O mês mais recente em que `coluna` foi preenchida, e o mês imediatamente anterior a ele.
+    """O período mais recente em que `coluna` foi preenchida, e o período imediatamente anterior a ele.
 
-    Usado para os cards: um mês novo pode começar só com pesquisas sem rejeição (ou, em
-    tese, sem intenção), e nesse caso o card deve mostrar a última média que existe, não
-    "—" — a comparação ("vs. mês anterior") também usa o mês anterior a esse, não o último
-    mês do calendário.
+    Usado para os cartões: um período novo pode começar só com pesquisas sem rejeição, e nesse
+    caso o cartão mostra a última média que existe, não "—". A comparação ("vs. período
+    anterior") também usa o período anterior a esse.
     """
     disponiveis = med.index[med[coluna].notna()]
     if disponiveis.empty:
@@ -118,10 +114,10 @@ def _kpis_erro(r: dict) -> list[dict[str, str]]:
             "sub": "última pesquisa de cada um",
         },
         {
-            "dot": "bg-flavio",
+            "dot": "bg-nulo",
             "rotulo": "Mais perto do resultado",
             "valor": str(r["perto_nome"]),
-            "classe": "flavio-c",
+            "classe": "",
             "sub": f"{r['perto_erro']:+.1f} p.p. · mais longe: {r['longe_nome']} ({r['longe_erro']:+.1f})",
         },
     ]
@@ -159,7 +155,7 @@ def _kpis(med: pd.DataFrame, tipo: str) -> list[dict[str, str]]:
         },
         {
             "dot": "bg-nulo",
-            "rotulo": f"Diferença ({ult['mes_nome']})",
+            "rotulo": f"Diferença · {ult['mes_nome']}",
             "valor": f"{dif:.1f} pp",
             "classe": "",
             "sub": quem,
@@ -238,8 +234,7 @@ def construir_site(
     """Lê e valida o CSV, calcula tudo em Python e grava `<saida>/index.html`."""
     csv, saida = Path(csv), Path(saida)
     df = carregar(csv)  # lança DadosInvalidos se houver problema
-    med = medias_mensais(df)  # KPIs: outubro em Out1/Out2
-    med_geral = medias_periodos(df)  # médias e placar: outubro em quatro semanas (Out 1 a Out 4)
+    med_geral = medias_periodos(df)  # KPIs, gráficos e tabelas: outubro em quatro semanas (Out 1 a Out 4)
 
     fig_instituto, inst_cfg = grafico_instituto(df)
     erros = erro_ultimas_pesquisas(df, RESULTADO_FINAL)
@@ -254,8 +249,8 @@ def construir_site(
         "n_institutos": df["instituto"].nunique(),
         "ultima": {"data": f"{ultima['data']:%d/%m}", "instituto": ultima["instituto"]},
         "gerado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "kpis_intencao": _kpis(med, "intencao"),
-        "kpis_rejeicao": _kpis(med, "rejeicao"),
+        "kpis_intencao": _kpis(med_geral, "intencao"),
+        "kpis_rejeicao": _kpis(med_geral, "rejeicao"),
         "placar_intencao": placar_periodos(df, "intencao").to_dict("records"),
         "placar_rejeicao": placar_periodos(df, "rejeicao").to_dict("records"),
         "fig_intencao": _figura_html(grafico_intencao_mensal(med_geral), "graf-intencao", CONFIG_ESTATICO),
@@ -267,7 +262,6 @@ def construir_site(
         "erro_kpis": _kpis_erro(resumo),
         "resultado": {"lula": f"{RESULTADO_FINAL['lula']:.2f}", "flavio": f"{RESULTADO_FINAL['flavio']:.2f}"},
         "inst_cfg": inst_cfg,
-        "cores_guia": {"escuro": COR_GUIA_ESCURO, "claro": COR_GUIA_CLARO},
         "institutos": _institutos(df),
         "tabelas": _tabelas(df, med_geral),
     }
@@ -276,7 +270,11 @@ def construir_site(
         loader=PackageLoader("pesquisas_eleitorais", "templates"),
         autoescape=select_autoescape(enabled_extensions=("j2",), default_for_string=True),
     )
-    medias_csv = med.drop(columns=["mes_nome"]).to_csv(index=False, float_format="%g", lineterminator="\n")
+    medias_csv = (
+        med_geral.drop(columns=["mes_abrev"])
+        .rename(columns={"mes": "periodo", "mes_nome": "nome"})
+        .to_csv(index=False, float_format="%g", lineterminator="\n")
+    )
     contexto["csv_uri"] = _data_uri_csv(csv.read_text(encoding="utf-8"))
     contexto["medias_uri"] = _data_uri_csv(medias_csv)
     html = env.get_template("index.html.j2").render(**contexto)
@@ -284,5 +282,5 @@ def construir_site(
     (saida / "data").mkdir(parents=True, exist_ok=True)
     (saida / "index.html").write_text(html, encoding="utf-8")
     shutil.copyfile(csv, saida / "data" / "pesquisas.csv")
-    (saida / "data" / "medias_mensais.csv").write_text(medias_csv, encoding="utf-8")
+    (saida / "data" / "medias_periodos.csv").write_text(medias_csv, encoding="utf-8")
     return saida / "index.html"

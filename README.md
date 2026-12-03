@@ -97,7 +97,7 @@ ruff check .
 ## Como funciona
 
 - Médias: de cada instituto entra só a pesquisa mais recente do período, para quem publica muito não pesar mais que os outros. Na rejeição, vale a mais recente que tenha rejeição.
-- Períodos: os meses seguem o calendário. Outubro é dividido em quatro semanas que terminam no domingo (Out 1: até 04/10, Out 2: 05 a 11/10, Out 3: 12 a 18/10 e Out 4: 19 a 25/10), usadas nos gráficos de média, no placar e na tabela completa. Só os KPIs dividem outubro em antes (até 05/10) e depois do 1º turno (a partir de 06/10).
+- Períodos: os meses seguem o calendário. Outubro é dividido em quatro semanas que terminam no domingo (Out 1: até 04/10, Out 2: 05 a 11/10, Out 3: 12 a 18/10 e Out 4: 19 a 25/10), usadas nos cartões, nos gráficos de média, no placar e na tabela completa, de modo que todos mostram os mesmos números.
 - Arredondamento: meio para cima (46,95 vira 47,0), feito com `Decimal`.
 - Placar: conta todas as pesquisas do mês, sem a regra de uma por instituto.
 - Vantagem: só conta como "à frente" quando a diferença passa da margem de erro da pesquisa; senão é empate técnico.

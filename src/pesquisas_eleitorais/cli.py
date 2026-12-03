@@ -13,7 +13,7 @@ from . import __version__
 from .build import construir_site
 from .config import CSV_PADRAO, REPO_URL_PADRAO, SAIDA_PADRAO
 from .data import DadosInvalidos, adicionar_pesquisa, ler_csv, preparar, salvar_csv, validar
-from .metrics import medias_mensais
+from .metrics import medias_periodos
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -31,7 +31,7 @@ def _parser() -> argparse.ArgumentParser:
     b.add_argument("--repo-url", default=REPO_URL_PADRAO, help="link do repositório exibido no site")
 
     sub.add_parser("validar", help="valida o CSV (nomes, datas, somas, duplicatas…)")
-    sub.add_parser("medias", help="mostra as médias mensais no terminal")
+    sub.add_parser("medias", help="mostra as médias por período (outubro por semana) no terminal")
     sub.add_parser("ordenar", help="ordena o CSV por data")
 
     a = sub.add_parser("adicionar", help="adiciona uma pesquisa ao CSV (validando tudo)")
@@ -67,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"✓ {len(df)} pesquisas válidas em {args.csv}")
         elif args.comando == "medias":
             df = preparar(ler_csv(args.csv))
-            tabela = medias_mensais(df).drop(columns=["mes_nome"])
+            tabela = medias_periodos(df).drop(columns=["mes", "mes_nome"]).rename(columns={"mes_abrev": "periodo"})
             print(tabela.to_string(index=False, float_format=lambda v: f"{v:.1f}"))
         elif args.comando == "ordenar":
             df = ler_csv(args.csv)
