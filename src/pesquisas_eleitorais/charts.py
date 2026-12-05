@@ -34,7 +34,6 @@ from .config import (
     HOVER_FUNDO,
     HOVER_LULA,
     HOVER_TEXTO,
-    MESES_CALENDARIO,
     RESULTADO_FINAL,
 )
 from .metrics import (
@@ -42,8 +41,6 @@ from .metrics import (
     eixo_simples,
     placar_periodos,
 )
-
-MAX_ROTULOS = 14  # acima disso, o gráfico por instituto não escreve os valores nos pontos
 
 
 def _layout(altura: int, **extra: Any) -> dict[str, Any]:
@@ -94,10 +91,37 @@ def _regua(n: int) -> list[dict[str, Any]]:
     ]
 
 
-def _eixo_periodos(fig: go.Figure, med: pd.DataFrame, coluna_n: str) -> None:
+def _n_texto(n: int, unico: bool, curto: bool) -> str:
+    """ "14 institutos" no gráfico geral; "2 pesquisas" quando o filtro é um instituto só."""
+    if unico:
+        return f"{n} pesq." if curto else f"{n} {'pesquisa' if n == 1 else 'pesquisas'}"
+    return f"{n} inst." if curto else f"{n} institutos"
+
+
+def _linha_geral(nome: str, rotulos: list[str], valores: list[float], cor: str) -> go.Scatter:
+    """Linha pontilhada e discreta com a média geral, para comparar com um instituto filtrado."""
+    return go.Scatter(
+        x=rotulos,
+        y=[None if pd.isna(v) else float(v) for v in valores],
+        name=nome,
+        mode="lines",
+        line={"color": cor, "width": 1.6, "dash": "dot"},
+        opacity=0.55,
+        connectgaps=True,
+        hovertemplate=f"{nome}: %{{y:.1f}}%<extra></extra>",
+    )
+
+
+def _valores_geral(med: pd.DataFrame, comparar: pd.DataFrame, coluna: str) -> list[float]:
+    """Valor da média geral em cada período mostrado em `med` (mesma ordem)."""
+    geral = comparar.set_index("mes")[coluna]
+    return [float(geral.get(m, float("nan"))) for m in med["mes"]]
+
+
+def _eixo_periodos(fig: go.Figure, med: pd.DataFrame, coluna_n: str, unico: bool = False) -> None:
     """Legenda curta no eixo ("Jan", "Out 1"...) e régua; o hover continua mostrando o nome completo."""
     n = len(med)
-    textos = [f"{r.mes_abrev}<br>{getattr(r, coluna_n)} inst." for r in med.itertuples()]
+    textos = [f"{r.mes_abrev}<br>{_n_texto(getattr(r, coluna_n), unico, True)}" for r in med.itertuples()]
     fig.update_xaxes(tickmode="array", tickvals=list(range(n)), ticktext=textos)
     fig.update_layout(shapes=_regua(n))
 
@@ -201,10 +225,20 @@ def _posicoes(lula: pd.Series, flavio: pd.Series) -> tuple[list[str], list[str]]
 # ---------------------------------------------------------------------------
 # Médias mensais
 # ---------------------------------------------------------------------------
-def grafico_intencao_mensal(med: pd.DataFrame) -> go.Figure:
-    """Lula e Flávio no eixo esquerdo (ampliado); Nulo/Branco/NS no eixo direito, mais embaixo."""
-    eixo = eixo_intencao(pd.concat([med["lula"], med["flavio"]]), med["nulo"])
-    rotulos = [f"{r.mes_nome}<br>{r.n_intencao} institutos" for r in med.itertuples()]  # título do hover
+def grafico_intencao_mensal(
+    med: pd.DataFrame, *, unico: bool = False, comparar: pd.DataFrame | None = None
+) -> go.Figure:
+    """Lula e Flávio no eixo esquerdo (ampliado); Nulo/Branco/NS no eixo direito, mais embaixo.
+
+    `unico`: o gráfico é de um instituto só (os rótulos falam em pesquisas, não em institutos).
+    `comparar`: médias gerais (mesmo formato de `med`), desenhadas como linhas pontilhadas.
+    """
+    ger_l = _valores_geral(med, comparar, "lula") if comparar is not None else []
+    ger_f = _valores_geral(med, comparar, "flavio") if comparar is not None else []
+    voto = pd.concat([med["lula"], med["flavio"], pd.Series(ger_l + ger_f, dtype=float)]).dropna()
+    eixo = eixo_intencao(voto, med["nulo"].dropna())  # períodos só com rejeição não têm intenção
+    n_col = "n" if unico else "n_intencao"
+    rotulos = [f"{r.mes_nome}<br>{_n_texto(getattr(r, n_col), unico, False)}" for r in med.itertuples()]
     pos_l, pos_f = _posicoes(med["lula"], med["flavio"])
     val_l, val_f = _validos(med["lula"], med["flavio"])
 
@@ -215,17 +249,20 @@ def grafico_intencao_mensal(med: pd.DataFrame) -> go.Figure:
         _serie("Nulo/Branco/NS", rotulos, med["nulo"], COR_NULO, "bottom center", tracejado=True),
         secondary_y=True,
     )
-    ultimo = med.iloc[-1]  # período mais recente: é o que a caixinha de votos válidos mostra
-    titulo = str(ultimo["mes_nome"])
+    if comparar is not None:
+        fig.add_trace(_linha_geral("Lula (média geral)", rotulos, ger_l, COR_LULA), secondary_y=False)
+        fig.add_trace(_linha_geral("Flávio (média geral)", rotulos, ger_f, COR_FLAVIO), secondary_y=False)
+    k = max(i for i, v in enumerate(val_l) if not pd.isna(v))  # último período COM intenção de voto
+    titulo = str(med.iloc[k]["mes_nome"])  # é o que a caixinha de votos válidos mostra
     caixas = [
-        _caixa_validos(titulo, val_l[-1], val_f[-1], y=1.02),
+        _caixa_validos(titulo, val_l[k], val_f[k], y=1.02),
         _caixa_resultado(titulo, y=1.02),
     ]
     fig.update_layout(
         **_layout(380, hovermode="x unified", margin={"l": 52, "r": 52, "t": 64, "b": 56}, annotations=caixas)
     )
     fig.update_xaxes(type="category", showgrid=False, tickangle=0, **_guia_x())
-    _eixo_periodos(fig, med, "n_intencao")
+    _eixo_periodos(fig, med, n_col, unico)
     fig.update_yaxes(
         range=[eixo.y_min, eixo.y_max],
         dtick=eixo.passo,
@@ -245,17 +282,25 @@ def grafico_intencao_mensal(med: pd.DataFrame) -> go.Figure:
     return fig
 
 
-def grafico_rejeicao_mensal(med: pd.DataFrame) -> go.Figure:
-    eixo = eixo_simples(pd.concat([med["rej_lula"], med["rej_flavio"]]))
-    rotulos = [f"{r.mes_nome}<br>{r.n_rejeicao} institutos" for r in med.itertuples()]
+def grafico_rejeicao_mensal(
+    med: pd.DataFrame, *, unico: bool = False, comparar: pd.DataFrame | None = None
+) -> go.Figure:
+    ger_l = _valores_geral(med, comparar, "rej_lula") if comparar is not None else []
+    ger_f = _valores_geral(med, comparar, "rej_flavio") if comparar is not None else []
+    eixo = eixo_simples(pd.concat([med["rej_lula"], med["rej_flavio"], pd.Series(ger_l + ger_f, dtype=float)]).dropna())
+    n_col = "n" if unico else "n_rejeicao"
+    rotulos = [f"{r.mes_nome}<br>{_n_texto(getattr(r, n_col), unico, False)}" for r in med.itertuples()]
     pos_l, pos_f = _posicoes(med["rej_lula"], med["rej_flavio"])
 
     fig = go.Figure()
     fig.add_trace(_serie("Rejeição Lula", rotulos, med["rej_lula"], COR_LULA, pos_l))
     fig.add_trace(_serie("Rejeição Flávio", rotulos, med["rej_flavio"], COR_FLAVIO, pos_f))
+    if comparar is not None:
+        fig.add_trace(_linha_geral("Rejeição Lula (média geral)", rotulos, ger_l, COR_LULA))
+        fig.add_trace(_linha_geral("Rejeição Flávio (média geral)", rotulos, ger_f, COR_FLAVIO))
     fig.update_layout(**_layout(380, hovermode="x unified", margin={"l": 52, "r": 52, "t": 28, "b": 56}))
     fig.update_xaxes(type="category", showgrid=False, tickangle=0, **_guia_x())
-    _eixo_periodos(fig, med, "n_rejeicao")
+    _eixo_periodos(fig, med, n_col, unico)
     fig.update_yaxes(
         range=[eixo.y_min, eixo.y_max],
         dtick=eixo.passo,
@@ -266,12 +311,21 @@ def grafico_rejeicao_mensal(med: pd.DataFrame) -> go.Figure:
     return fig
 
 
+PLACAR_ALTURA_BASE = 90  # px acima das linhas do placar (legenda e margens)
+PLACAR_ALTURA_LINHA = 32  # px de cada período no placar
+
+
 # ---------------------------------------------------------------------------
 # Placar (visão "todos os meses")
 # ---------------------------------------------------------------------------
-def grafico_placar(df: pd.DataFrame, tipo: str) -> go.Figure:
-    """Placar por período: uma caixinha por pesquisa, coladas lado a lado (Lula, empate e Flávio)."""
+def grafico_placar(df: pd.DataFrame, tipo: str) -> go.Figure | None:
+    """Placar por período: uma caixinha por pesquisa, coladas lado a lado (Lula, empate e Flávio).
+
+    Devolve None quando não há nenhuma pesquisa para contar (por exemplo, instituto sem rejeição).
+    """
     tabela = placar_periodos(df, tipo)  # type: ignore[arg-type]
+    if tabela.empty or tabela["total"].sum() == 0:
+        return None
     nomes = {
         "intencao": ("Lula à frente", "Flávio à frente"),
         "rejeicao": ("Lula mais rejeitado", "Flávio mais rejeitado"),
@@ -328,7 +382,7 @@ def grafico_placar(df: pd.DataFrame, tipo: str) -> go.Figure:
         )
     fig.update_layout(
         **_layout(
-            90 + 32 * len(tabela),
+            PLACAR_ALTURA_BASE + PLACAR_ALTURA_LINHA * len(tabela),
             barmode="stack",
             bargap=0.3,
             showlegend=True,
@@ -434,126 +488,7 @@ def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
 
 
 # ---------------------------------------------------------------------------
-# Por instituto (um só gráfico; o HTML escolhe qual instituto mostrar)
+# Institutos
 # ---------------------------------------------------------------------------
-TRACOS_POR_INSTITUTO = 5  # Lula, Flávio, Nulo (linha 1) + Rejeição Lula e Flávio (linha 2)
-
-
 def lista_institutos(df: pd.DataFrame) -> list[str]:
     return sorted(df["instituto"].unique(), key=str.casefold)
-
-
-def _rotulos(g: pd.DataFrame) -> list[str]:
-    # Mês civil abreviado (não o código interno "mes", que em outubro vira "Out1"/"Out2").
-    return [f"{d:%d/%m}<br>{MESES_CALENDARIO[d.month - 1]}" for d in g["data"]]
-
-
-def grafico_instituto(df: pd.DataFrame) -> tuple[go.Figure, dict[str, Any]]:
-    """Figura com os traços de todos os institutos (só o primeiro visível) e a config de cada um."""
-    institutos = lista_institutos(df)
-    rotulos_secao = [
-        {
-            "text": "INTENÇÃO DE VOTO",
-            "xref": "paper",
-            "yref": "paper",
-            "x": 0,
-            "y": 1.06,
-            "showarrow": False,
-            "font": {"size": 11, "color": COR_TEXTO},
-            "xanchor": "left",
-        },
-        {
-            "text": "REJEIÇÃO",
-            "xref": "paper",
-            "yref": "paper",
-            "x": 0,
-            "y": 0.40,
-            "showarrow": False,
-            "font": {"size": 11, "color": COR_TEXTO},
-            "xanchor": "left",
-        },
-    ]
-    fig = make_subplots(
-        rows=2,
-        cols=1,
-        specs=[[{"secondary_y": True}], [{"secondary_y": False}]],
-        vertical_spacing=0.12,
-        row_heights=[0.55, 0.45],
-    )
-    total = len(institutos) * TRACOS_POR_INSTITUTO
-    config: dict[str, Any] = {}
-
-    for i, nome in enumerate(institutos):
-        g = df[df["instituto"] == nome]
-        gi, gr = g[g["lula"].notna()], g[g["rej_lula"].notna()]
-        visivel = i == 0
-        texto = len(gi) <= MAX_ROTULOS
-        rot_i, rot_r = _rotulos(gi), _rotulos(gr)
-        pos_l, pos_f = _posicoes(gi["lula"], gi["flavio"])
-        pos_rl, pos_rf = _posicoes(gr["rej_lula"], gr["rej_flavio"])
-        val_l, val_f = _validos(gi["lula"], gi["flavio"])
-
-        tracos = [
-            (_serie("Lula", rot_i, gi["lula"], COR_LULA, pos_l, com_texto=texto, validos=val_l), 1, False),
-            (_serie("Flávio", rot_i, gi["flavio"], COR_FLAVIO, pos_f, com_texto=texto, validos=val_f), 1, False),
-            (
-                _serie("Nulo/Branco/NS", rot_i, gi["nulo"], COR_NULO, "bottom center", tracejado=True, com_texto=texto),
-                1,
-                True,
-            ),
-            (_serie("Rejeição Lula", rot_r, gr["rej_lula"], COR_LULA, pos_rl, com_texto=texto), 2, False),
-            (_serie("Rejeição Flávio", rot_r, gr["rej_flavio"], COR_FLAVIO, pos_rf, com_texto=texto), 2, False),
-        ]
-        for traco, linha, secundario in tracos:
-            traco.visible = visivel
-            fig.add_trace(traco, row=linha, col=1, secondary_y=secundario if linha == 1 else None)
-
-        mascara = [False] * total
-        for k in range(TRACOS_POR_INSTITUTO):
-            mascara[i * TRACOS_POR_INSTITUTO + k] = True
-
-        ei = eixo_intencao(pd.concat([gi["lula"], gi["flavio"]]), gi["nulo"])
-        layout: dict[str, Any] = {
-            "yaxis.range": [ei.y_min, ei.y_max],
-            "yaxis.dtick": ei.passo,
-            "yaxis2.range": [0, ei.y2_max],
-            "yaxis2.tickvals": list(ei.y2_ticks),
-        }
-        ultima = gi.iloc[-1]  # pesquisa mais recente do instituto: a caixinha mostra os válidos dela
-        titulo = f"última pesquisa ({ultima['data']:%d/%m})"
-        caixa = _caixa_validos(titulo, val_l[-1], val_f[-1], y=1.0)
-        rotulos_secao_i = [*rotulos_secao, caixa, _caixa_resultado(titulo, y=1.0)]
-        if len(gr):
-            er = eixo_simples(pd.concat([gr["rej_lula"], gr["rej_flavio"]]))
-            layout |= {"yaxis3.range": [er.y_min, er.y_max], "yaxis3.dtick": er.passo, "annotations": rotulos_secao_i}
-        else:
-            layout |= {
-                "yaxis3.range": [40, 52],
-                "yaxis3.dtick": 2,
-                "annotations": [
-                    *rotulos_secao_i,
-                    {
-                        "text": "Instituto sem dados de rejeição",
-                        "xref": "paper",
-                        "yref": "paper",
-                        "x": 0.5,
-                        "y": 0.17,
-                        "showarrow": False,
-                        "font": {"size": 14, "color": COR_TEXTO},
-                    },
-                ],
-            }
-        config[nome] = {"visible": mascara, "layout": layout}
-
-    inicial = config[institutos[0]]["layout"]
-    fig.update_layout(**_layout(660, hovermode="x unified", margin={"l": 52, "r": 52, "t": 56, "b": 40}))
-    fig.update_xaxes(type="category", showgrid=False, tickangle=0, **_guia_x())
-    fig.update_yaxes(ticksuffix="%", gridcolor=COR_GRADE, zeroline=False)
-    fig.update_yaxes(showgrid=False, row=1, col=1, secondary_y=True)
-    fig.update_layout(
-        yaxis={"range": inicial["yaxis.range"], "dtick": inicial["yaxis.dtick"]},
-        yaxis2={"range": inicial["yaxis2.range"], "tickvals": inicial["yaxis2.tickvals"]},
-        yaxis3={"range": inicial["yaxis3.range"], "dtick": inicial["yaxis3.dtick"]},
-        annotations=inicial["annotations"],
-    )
-    return fig, config

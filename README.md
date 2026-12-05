@@ -8,7 +8,7 @@ Dashboard online: https://serg0-proxy.github.io/Pesquisas-Eleitorais-2026/
 
 ## Dados
 
-Um único arquivo, `data/pesquisas.csv`, com uma pesquisa por linha: 201 pesquisas de 22 institutos, de janeiro a outubro de 2026.
+Um único arquivo, `data/pesquisas.csv`, com uma pesquisa por linha: 202 pesquisas de 22 institutos, de janeiro a outubro de 2026.
 
 | Coluna | Descrição |
 |--------|-----------|
@@ -30,6 +30,9 @@ Pesquisas-Eleitorais-2026/
 │   ├── config.py              # institutos, períodos e cores
 │   ├── data.py                # leitura e validação do CSV
 │   ├── metrics.py             # médias, placar e eixos
+│   ├── cartoes.py             # cartões (KPIs) já formatados
+│   ├── filtros.py             # resultados pré-calculados para os filtros
+│   ├── analises.py            # simulador, mapa de calor, ranking e destaques
 │   ├── charts.py              # gráficos Plotly
 │   ├── build.py               # gera o HTML
 │   ├── cli.py                 # comandos do terminal
@@ -102,6 +105,10 @@ ruff check .
 - Placar: conta todas as pesquisas do mês, sem a regra de uma por instituto.
 - Vantagem: só conta como "à frente" quando a diferença passa da margem de erro da pesquisa; senão é empate técnico.
 - Votos válidos: cada candidato sobre a soma dos dois, sem nulo, branco e indecisos.
+- Filtros: De, Até e Instituto (Visão geral, Placar e Tabela completa). O Python calcula antes os resultados de todos os institutos e de cada um (`filtros.py`); o navegador só troca o que é exibido e recorta o intervalo De–Até, sem fazer conta. Com um instituto escolhido, os cartões mostram a pesquisa mais recente dele no período e o gráfico traz a média geral em linha pontilhada, para comparar.
+- Visão geral: o cartão principal mostra a parcela de cada candidato nos votos válidos, com um marcador no resultado oficial, e os destaques são frases geradas em Python para o período e o instituto escolhidos. Cada gráfico tem o botão "Ver tabela".
+- Análises: o simulador "e se?" recalcula a média de 9 maneiras (3 escolhas de institutos × 3 pesos) e mostra o erro de cada uma contra o resultado oficial; o mapa de calor, a variação entre Out 1 e Out 4 e o ranking comparam os institutos.
+- Tabela completa: o botão "Exportar CSV" baixa só as pesquisas que o filtro atual deixa visíveis.
 - Resultado final: os gráficos de intenção trazem, ao lado da caixinha dos votos válidos, o resultado oficial do 2º turno (TSE, 25/10/2026: Lula 51,79% x Flávio 48,21%), para comparar com as pesquisas. O valor fica em `RESULTADO_FINAL`, no `config.py`.
 - Erro das pesquisas: compara a última pesquisa de cada instituto feita depois do 1º turno com o resultado oficial, em votos válidos. O erro é a parcela de Lula na pesquisa menos a do resultado, em pontos percentuais (negativo: a pesquisa deu menos votos a Lula que as urnas).
 - Limitações: algumas pesquisas não divulgaram a rejeição e ficam com esses campos vazios; as que só trazem votos válidos entram com nulo 0. A lista completa está no começo do `config.py`.

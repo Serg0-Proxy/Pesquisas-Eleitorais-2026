@@ -45,6 +45,14 @@ PERIODO_EXIBIDO = "Jan–Out 2026"  # texto do subtítulo (a coleta segue até o
 #     de 12-16/10 e 15-19/10 (BR-06396/2026) só divulgaram votos válidos (51,1/48,9 e 50,7/49,3), sem
 #     totais, e NÃO foram adicionadas
 # Observações sobre linhas específicas:
+#   - Real Time Big Data, 06-07/02/2026 (BR-06428/2026): a pesquisa só testou cenários de 1º turno (Wikipedia,
+#     Gazeta do Povo e Blog do Rildo); NÃO teve 2º turno Lula x Flávio, então lula/flavio/nulo ficam vazios de
+#     propósito e só a rejeição (48/49) entra. Conferido na auditoria de pesquisas de 2026
+#   - Real Time Big Data, 19-23/09/2026: Lula 44 / Flávio 45 (CNN Brasil, Wikipedia); nulo=11 fecha 100; sem rejeição
+#   - PoderData/Aya, 06-09/09/2026: Lula 45 / Flávio 47 (manchete do Poder360: "Flávio tem 47% e Lula tem 45%");
+#     a linha estava com Lula e Flávio invertidos e foi corrigida
+#   - Auditoria de 2026: todas as 95 pesquisas Lula x Flávio da Wikipédia (jan a 10/09) estão no CSV; o CSV tem
+#     ainda 8 rodadas do GERP que a Wikipédia não lista (conferidas na Jovem Pan, Exame e Gazeta do Povo)
 #   - AtlasIntel, 18-23/10/2026 (BR-06380/2026): sem rejeição; nulo=1,7 (branco/nulo/NS)
 #   - Veritá, 19-23/10/2026: sem rejeição; nulo=4,1 (100 - 49,44 - 46,46); válidos 51,56/48,44 batem
 #   - Futura, 23-24/10/2026 (BR-09726/2026): totais da Exame (48,2/47,9; branco/nulo 2,3 + indecisos 1,6),
@@ -101,29 +109,10 @@ TOLERANCIA_SOMA = 0.05  # lula + flavio + nulo precisa fechar 100 (± tolerânci
 # ---------------------------------------------------------------------------
 # Meses
 # ---------------------------------------------------------------------------
-# Outubro de 2026 é tratado como DOIS "meses" no dashboard — antes e depois do dia da
-# votação do 1º turno (04/10/2026) — para deixar essa virada bem evidente nas médias, no
-# placar e na tabela completa. OUTUBRO_CORTE_1_TURNO é o primeiro dia já considerado
-# "pós-1º turno" (dias 1 a 5 ficam no "Out1"; 6 em diante, no "Out2").
-OUTUBRO_CORTE_1_TURNO = 6
 MESES_CALENDARIO = ("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
-
-
-def mes_da_data(dia: int, mes_civil: int) -> str:
-    """Código do 'mês' (coluna derivada `mes`) a partir do dia e do mês civil da pesquisa.
-
-    Igual ao mês civil para todos os meses, exceto outubro, que é dividido em
-    "Out1" (dias 1 a `OUTUBRO_CORTE_1_TURNO - 1`) e "Out2" (do corte em diante).
-    """
-    if mes_civil == 10:
-        return "Out1" if dia < OUTUBRO_CORTE_1_TURNO else "Out2"
-    return MESES_CALENDARIO[mes_civil - 1]
-
-
-MESES = ("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out1", "Out2", "Nov", "Dez")
 MESES_NOME = dict(
     zip(
-        MESES,
+        MESES_CALENDARIO,
         (
             "Janeiro",
             "Fevereiro",
@@ -134,8 +123,7 @@ MESES_NOME = dict(
             "Julho",
             "Agosto",
             "Setembro",
-            "Out (até 1ºT)",
-            "Out (pós 1ºT)",
+            "Outubro",
             "Novembro",
             "Dezembro",
         ),
@@ -193,7 +181,7 @@ def _nome_semana(i: int, domingo: date) -> str:
 
 _NOMES_DOMINGO = {f"Dom{i + 1}": _nome_semana(i + 1, d) for i, d in enumerate(domingos_de_outubro())}
 # (o 5º domingo, 01/11, cai em novembro e não é usado em 2026)
-PERIODOS_GERAIS_NOME = {c: MESES_NOME[c] for c in MESES_CALENDARIO if c in MESES_NOME} | _NOMES_DOMINGO
+PERIODOS_GERAIS_NOME = {c: MESES_NOME[c] for c in MESES_CALENDARIO if c != "Out"} | _NOMES_DOMINGO
 # Legenda curta dos gráficos de média: "Jan"... "Set", "Out 1" a "Out 4", "Nov", "Dez"
 PERIODOS_GERAIS_ABREV = {c: c for c in MESES_CALENDARIO if c != "Out"} | {
     f"Dom{i}": f"Out {i}" for i in range(1, MAX_DOMINGOS + 1)

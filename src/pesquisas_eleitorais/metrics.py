@@ -10,7 +10,7 @@ from typing import Literal
 
 import pandas as pd
 
-from .config import DATA_1_TURNO, MESES, MESES_NOME, PERIODOS_GERAIS, PERIODOS_GERAIS_ABREV, PERIODOS_GERAIS_NOME
+from .config import DATA_1_TURNO, PERIODOS_GERAIS, PERIODOS_GERAIS_ABREV, PERIODOS_GERAIS_NOME
 
 Tipo = Literal["intencao", "rejeicao"]
 Vantagem = Literal["lula", "flavio", "empate"]
@@ -92,23 +92,11 @@ def _medias(df: pd.DataFrame, coluna: str, ordem: tuple[str, ...], nomes: dict[s
     return pd.DataFrame(linhas)
 
 
-def medias_mensais(df: pd.DataFrame) -> pd.DataFrame:
-    """Uma linha por mês (outubro dividido em Out1/Out2), com as médias de intenção, nulo e rejeição.
-
-    A média entra com, no máximo, uma pesquisa por instituto no mês — sempre a mais
-    recente dele —, para que um instituto que publique várias pesquisas no mesmo mês
-    não pese mais que os outros. `n` é o total de pesquisas do mês (todas, sem
-    deduplicar); `n_intencao`/`n_rejeicao` contam só os institutos que entraram na média. Na
-    rejeição, de cada instituto vale a pesquisa mais recente do período que tenha rejeição.
-    """
-    return _medias(df, "mes", MESES, MESES_NOME)
-
-
 def medias_periodos(df: pd.DataFrame) -> pd.DataFrame:
-    """Igual a `medias_mensais`, mas com outubro em semanas (1º a 4º domingo) — gráficos gerais.
+    """Médias por período (mês civil; outubro em semanas, Out 1 a Out 4), com a regra do LEMBRETE.
 
-    Vale a mesma regra: dentro de cada semana, um instituto entra uma vez só (a pesquisa mais
-    recente dele; na rejeição, a mais recente que traga rejeição).
+    Dentro de cada período, um instituto entra uma vez só (a pesquisa mais recente dele; na
+    rejeição, a mais recente que traga rejeição).
     """
     return _medias(df, "periodo", PERIODOS_GERAIS, PERIODOS_GERAIS_NOME)
 
@@ -150,13 +138,8 @@ def _placar_por(
     return pd.DataFrame(linhas)
 
 
-def placar_mensal(df: pd.DataFrame, tipo: Tipo) -> pd.DataFrame:
-    """Placar de cada mês, com outubro em Out1/Out2 (colunas: mes, mes_nome, lula, empate, flavio, total)."""
-    return _placar_por(df, tipo, "mes", MESES, MESES_NOME)
-
-
 def placar_periodos(df: pd.DataFrame, tipo: Tipo) -> pd.DataFrame:
-    """Igual a `placar_mensal`, mas com outubro em quatro semanas (Out 1 a Out 4)."""
+    """Placar de cada período (colunas: mes, mes_nome, lula, empate, flavio, total)."""
     return _placar_por(df, tipo, "periodo", PERIODOS_GERAIS, PERIODOS_GERAIS_NOME)
 
 

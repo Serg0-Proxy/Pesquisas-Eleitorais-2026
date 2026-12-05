@@ -13,9 +13,19 @@ import plotly
 import plotly.graph_objects as go
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from .analises import (
+    INCLUSOES,
+    PESOS,
+    grafico_calor,
+    grafico_mudanca,
+    mudanca,
+    ranking,
+    simulador,
+    tabela_calor,
+)
+from .cartoes import kpis_erro
 from .charts import (
     grafico_erro_pesquisas,
-    grafico_instituto,
     grafico_intencao_mensal,
     grafico_placar,
     grafico_rejeicao_mensal,
@@ -24,16 +34,17 @@ from .charts import (
 from .config import (
     CSV_PADRAO,
     PERIODO_EXIBIDO,
+    PERIODOS_GERAIS_NOME,
     REPO_URL_PADRAO,
     RESULTADO_FINAL,
     SAIDA_PADRAO,
 )
 from .data import carregar
+from .filtros import construir_filtros, para_json_seguro
 from .metrics import (
     classificar,
     erro_ultimas_pesquisas,
     medias_periodos,
-    placar_periodos,
     resumo_erro,
 )
 
@@ -53,19 +64,6 @@ def _num(v: float | None) -> str | None:
     return None if v is None or pd.isna(v) else f"{v:.1f}"
 
 
-def _pct(v: float) -> str:
-    return "—" if pd.isna(v) else f"{v:.1f}%"
-
-
-def _variacao(atual: float, anterior: float | None) -> str:
-    if anterior is None or pd.isna(anterior):
-        return ""
-    d = atual - anterior
-    if abs(d) < 0.05:
-        return "= vs. período anterior"
-    return f"{'▲' if d > 0 else '▼'} {abs(d):.1f} pp vs. período anterior"
-
-
 def _figura_html(fig: go.Figure, div_id: str, config: dict[str, Any]) -> str:
     return fig.to_html(full_html=False, include_plotlyjs=False, div_id=div_id, config=config)
 
@@ -80,90 +78,38 @@ def _tag_plotly(offline: bool) -> str:
 # ---------------------------------------------------------------------------
 # Blocos de contexto para o template
 # ---------------------------------------------------------------------------
-def _ultimo_mes_com_dado(med: pd.DataFrame, coluna: str) -> tuple[pd.Series | None, pd.Series | None]:
-    """O período mais recente em que `coluna` foi preenchida, e o período imediatamente anterior a ele.
-
-    Usado para os cartões: um período novo pode começar só com pesquisas sem rejeição, e nesse
-    caso o cartão mostra a última média que existe, não "—". A comparação ("vs. período
-    anterior") também usa o período anterior a esse.
-    """
-    disponiveis = med.index[med[coluna].notna()]
-    if disponiveis.empty:
-        return None, None
-    pos = med.index.get_loc(disponiveis[-1])
-    anterior = med.iloc[pos - 1] if pos > 0 else None
-    return med.iloc[pos], anterior
-
-
-def _kpis_erro(r: dict) -> list[dict[str, str]]:
-    """Três cartões do painel de erro das pesquisas."""
-    quem = "subestimaram" if r["media"] < 0 else "superestimaram"
-    return [
+def _dados_js(df: pd.DataFrame, med_geral: pd.DataFrame, erros: pd.DataFrame) -> dict[str, Any]:
+    """Tudo o que o JavaScript recebe pronto: filtros, simulador, ranking e tabela de erros."""
+    dados = construir_filtros(df, med_geral)
+    dados.update(
         {
-            "dot": "bg-nulo",
-            "rotulo": "Erro médio (parcela de Lula)",
-            "valor": f"{r['media']:+.1f} p.p.",
-            "classe": "",
-            "sub": f"em média, as pesquisas {quem} Lula",
-        },
-        {
-            "dot": "bg-lula",
-            "rotulo": "Institutos que subestimaram Lula",
-            "valor": f"{r['subestimaram_lula']} de {r['n']}",
-            "classe": "lula-c",
-            "sub": "última pesquisa de cada um",
-        },
-        {
-            "dot": "bg-nulo",
-            "rotulo": "Mais perto do resultado",
-            "valor": str(r["perto_nome"]),
-            "classe": "",
-            "sub": f"{r['perto_erro']:+.1f} p.p. · mais longe: {r['longe_nome']} ({r['longe_erro']:+.1f})",
-        },
-    ]
+            "simulador": simulador(df, list(med_geral["mes"])),
+            "inclusoes": INCLUSOES,
+            "pesos": PESOS,
+            "ranking": ranking(df),
+            "erro": [
+                {
+                    "instituto": r.instituto,
+                    "data": f"{r.data:%d/%m}",
+                    "validos_lula": round(r.validos_lula, 1),
+                    "validos_flavio": round(r.validos_flavio, 1),
+                    "erro": round(r.erro, 1),
+                }
+                for r in erros.itertuples()
+            ],
+        }
+    )
+    return dados
 
 
-def _kpis(med: pd.DataFrame, tipo: str) -> list[dict[str, str]]:
-    col_l, col_f = ("lula", "flavio") if tipo == "intencao" else ("rej_lula", "rej_flavio")
-    prefixo = "" if tipo == "intencao" else "Rej. "
-    ult, ant = _ultimo_mes_com_dado(med, col_l)
-    if ult is None:
-        rotulo = "Nenhuma pesquisa" if tipo == "intencao" else "Nenhuma pesquisa com rejeição"
-        vazio = {"dot": "bg-nulo", "rotulo": rotulo, "valor": "—", "classe": "", "sub": ""}
-        return [vazio, vazio, vazio]
-    dif = abs(ult[col_l] - ult[col_f])
-    if dif < 1e-9:
-        quem = "Empatados"
-    elif ult[col_l] > ult[col_f]:
-        quem = "Lula à frente" if tipo == "intencao" else "Lula mais rejeitado"
-    else:
-        quem = "Flávio à frente" if tipo == "intencao" else "Flávio mais rejeitado"
-    return [
-        {
-            "dot": "bg-lula",
-            "rotulo": f"{prefixo}Lula — média {ult['mes_nome']}",
-            "valor": _pct(ult[col_l]),
-            "classe": "lula-c",
-            "sub": _variacao(ult[col_l], None if ant is None else ant[col_l]),
-        },
-        {
-            "dot": "bg-flavio",
-            "rotulo": f"{prefixo}Flávio — média {ult['mes_nome']}",
-            "valor": _pct(ult[col_f]),
-            "classe": "flavio-c",
-            "sub": _variacao(ult[col_f], None if ant is None else ant[col_f]),
-        },
-        {
-            "dot": "bg-nulo",
-            "rotulo": f"Diferença · {ult['mes_nome']}",
-            "valor": f"{dif:.1f} pp",
-            "classe": "",
-            "sub": quem,
-        },
-    ]
+def _linha_media(m: Any, rotulo: str) -> dict[str, Any]:
+    return {"rotulo": rotulo, **{c: _num(getattr(m, c)) for c in ("lula", "flavio", "nulo", "rej_lula", "rej_flavio")}}
 
 
 def _tabelas(df: pd.DataFrame, med: pd.DataFrame) -> list[dict[str, Any]]:
+    """Uma tabela por período. As linhas de média existem para "todos" e para cada instituto
+    (a do instituto mostra os valores dele que entram na média); o filtro só escolhe qual aparece."""
+    med_inst = {nome: medias_periodos(df[df["instituto"] == nome]).set_index("mes") for nome in lista_institutos(df)}
     tabelas = []
     for m in med.itertuples():
         linhas = []
@@ -181,38 +127,36 @@ def _tabelas(df: pd.DataFrame, med: pd.DataFrame) -> list[dict[str, Any]]:
                     "rej_lula": _num(r.rej_lula),
                     "rej_flavio": _num(r.rej_flavio),
                     "erro": f"{r.margem_erro:g}",
+                    "csv": [
+                        f"{r.data:%Y-%m-%d}",
+                        r.instituto,
+                        *(
+                            None if pd.isna(x) else float(x)
+                            for x in (r.lula, r.flavio, r.nulo, r.rej_lula, r.rej_flavio)
+                        ),
+                        float(r.margem_erro),
+                    ],
                     "badge": BADGES[classificar(r.lula, r.flavio, r.margem_erro)] if tem_voto else None,
                 }
             )
+        medias = {"": _linha_media(m, f"Média {m.mes_nome}")}
+        contagens = {"": int(m.n)}
+        for nome, mi in med_inst.items():
+            if m.mes in mi.index:
+                x = next(mi.loc[[m.mes]].reset_index().itertuples())
+                medias[nome] = _linha_media(x, f"{nome} (usado na média)")
+                contagens[nome] = int(x.n)
         tabelas.append(
             {
+                "codigo": m.mes,
                 "mes_nome": m.mes_nome,
                 "n": m.n,
                 "linhas": linhas,
-                "media": {c: _num(getattr(m, c)) for c in ("lula", "flavio", "nulo", "rej_lula", "rej_flavio")},
+                "medias": medias,
+                "contagens": contagens,
             }
         )
     return tabelas
-
-
-def _institutos(df: pd.DataFrame) -> list[dict[str, Any]]:
-    saida = []
-    for nome in lista_institutos(df):
-        g = df[df["instituto"] == nome]
-        kpis: list[dict[str, str]] = []
-        for _tipo, col_l, col_f, pref in (("voto", "lula", "flavio", ""), ("rej", "rej_lula", "rej_flavio", "Rej. ")):
-            v = g[g[col_l].notna()]
-            if v.empty:
-                continue
-            u = v.iloc[-1]
-            d = f"{u['data']:%d/%m}"
-            kpis += [
-                {"dot": "bg-lula", "rotulo": f"{pref}Lula ({d})", "valor": _pct(u[col_l]), "classe": "lula-c"},
-                {"dot": "bg-flavio", "rotulo": f"{pref}Flávio ({d})", "valor": _pct(u[col_f]), "classe": "flavio-c"},
-                {"dot": "bg-nulo", "rotulo": "Diferença", "valor": f"{abs(u[col_l] - u[col_f]):.1f} pp", "classe": ""},
-            ]
-        saida.append({"nome": nome, "kpis": kpis})
-    return saida
 
 
 def _data_uri_csv(texto: str) -> str:
@@ -236,7 +180,6 @@ def construir_site(
     df = carregar(csv)  # lança DadosInvalidos se houver problema
     med_geral = medias_periodos(df)  # KPIs, gráficos e tabelas: outubro em quatro semanas (Out 1 a Out 4)
 
-    fig_instituto, inst_cfg = grafico_instituto(df)
     erros = erro_ultimas_pesquisas(df, RESULTADO_FINAL)
     resumo = resumo_erro(erros)
     ultima = df.iloc[-1]
@@ -249,20 +192,18 @@ def construir_site(
         "n_institutos": df["instituto"].nunique(),
         "ultima": {"data": f"{ultima['data']:%d/%m}", "instituto": ultima["instituto"]},
         "gerado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
-        "kpis_intencao": _kpis(med_geral, "intencao"),
-        "kpis_rejeicao": _kpis(med_geral, "rejeicao"),
-        "placar_intencao": placar_periodos(df, "intencao").to_dict("records"),
-        "placar_rejeicao": placar_periodos(df, "rejeicao").to_dict("records"),
         "fig_intencao": _figura_html(grafico_intencao_mensal(med_geral), "graf-intencao", CONFIG_ESTATICO),
         "fig_rejeicao": _figura_html(grafico_rejeicao_mensal(med_geral), "graf-rejeicao", CONFIG_ESTATICO),
         "fig_placar_intencao": _figura_html(grafico_placar(df, "intencao"), "graf-placar-intencao", CONFIG_ESTATICO),
         "fig_placar_rejeicao": _figura_html(grafico_placar(df, "rejeicao"), "graf-placar-rejeicao", CONFIG_ESTATICO),
-        "fig_instituto": _figura_html(fig_instituto, "graf-instituto", CONFIG_ESTATICO),
+        "filtros_json": para_json_seguro(_dados_js(df, med_geral, erros)),
+        "fig_calor": _figura_html(grafico_calor(tabela_calor(df)), "graf-calor", CONFIG_ESTATICO),
+        "fig_mudanca": _figura_html(grafico_mudanca(mudanca(df)), "graf-mudanca", CONFIG_ESTATICO),
+        "mudanca_de": PERIODOS_GERAIS_NOME["Dom1"],
+        "mudanca_ate": PERIODOS_GERAIS_NOME["Dom4"],
         "fig_erro": _figura_html(grafico_erro_pesquisas(erros, resumo["media"]), "graf-erro", CONFIG_ESTATICO),
-        "erro_kpis": _kpis_erro(resumo),
+        "erro_kpis": kpis_erro(resumo),
         "resultado": {"lula": f"{RESULTADO_FINAL['lula']:.2f}", "flavio": f"{RESULTADO_FINAL['flavio']:.2f}"},
-        "inst_cfg": inst_cfg,
-        "institutos": _institutos(df),
         "tabelas": _tabelas(df, med_geral),
     }
 

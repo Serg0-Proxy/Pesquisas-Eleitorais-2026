@@ -5,7 +5,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from pesquisas_eleitorais.config import mes_da_data
 from pesquisas_eleitorais.data import (
     DadosInvalidos,
     adicionar_pesquisa,
@@ -22,8 +21,8 @@ def test_le_e_prepara_o_csv_de_exemplo(df_exemplo: pd.DataFrame) -> None:
     assert len(df_exemplo) == 4
     # ord segue a ordem cronológica, começando em 1
     assert df_exemplo["ord"].tolist() == [1, 2, 3, 4]
-    # o mês é derivado da própria data
-    assert df_exemplo["mes"].tolist() == ["Jan", "Jan", "Fev", "Fev"]
+    # o período é derivado da própria data
+    assert df_exemplo["periodo"].tolist() == ["Jan", "Jan", "Fev", "Fev"]
 
 
 def test_carregar_nao_reclama_do_csv_valido(csv_exemplo: Path) -> None:
@@ -141,30 +140,16 @@ def test_adicionar_pesquisa_com_dados_invalidos_nao_grava_nada(csv_exemplo: Path
 
 
 # ---------------------------------------------------------------------------
-# Outubro dividido em dois "meses" (antes/depois do 1º turno)
+# Outubro dividido por semana (Out 1 a Out 4)
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize(
-    ("dia", "mes_civil", "esperado"),
-    [
-        (1, 10, "Out1"),
-        (5, 10, "Out1"),
-        (6, 10, "Out2"),
-        (31, 10, "Out2"),
-        (15, 9, "Set"),  # outros meses não são afetados
-        (1, 1, "Jan"),
-    ],
-)
-def test_mes_da_data_divide_outubro_no_1o_turno(dia: int, mes_civil: int, esperado: str) -> None:
-    assert mes_da_data(dia, mes_civil) == esperado
-
-
-def test_preparar_aplica_a_divisao_de_outubro(tmp_path: Path) -> None:
+def test_preparar_divide_outubro_por_semana(tmp_path: Path) -> None:
     csv = tmp_path / "pesquisas.csv"
     csv.write_text(
         "data,instituto,lula,flavio,nulo,rej_lula,rej_flavio,margem_erro\n"
         "2026-10-03,Genial/Quaest,44,42,14,,,2\n"
-        "2026-10-08,Datafolha,45,49,6,46,43,2\n",
+        "2026-10-08,Datafolha,45,49,6,46,43,2\n"
+        "2026-10-24,Genial/Quaest,45,46,9,47,49,2\n",
         encoding="utf-8",
     )
     df = preparar(ler_csv(csv))
-    assert df.set_index("instituto")["mes"].to_dict() == {"Genial/Quaest": "Out1", "Datafolha": "Out2"}
+    assert list(df["periodo"]) == ["Dom1", "Dom2", "Dom4"]
