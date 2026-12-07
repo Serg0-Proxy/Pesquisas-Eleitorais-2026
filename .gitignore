@@ -7,6 +7,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Dependência só do teste de interface (npm install jsdom --no-save)
+node_modules/
+
 # Site gerado (o deploy.yml cria e publica sozinho)
 site/
 

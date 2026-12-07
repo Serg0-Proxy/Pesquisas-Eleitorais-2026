@@ -25,7 +25,9 @@ Entram só pesquisas nacionais de institutos registrados no TSE. Os dados perten
 ```
 Pesquisas-Eleitorais-2026/
 ├── data/
-│   └── pesquisas.csv          # uma pesquisa por linha
+│   ├── pesquisas.csv          # uma pesquisa por linha
+│   └── fontes/                # listas externas para conferência
+├── skills/                    # skills do Claude para operar o projeto
 ├── src/pesquisas_eleitorais/
 │   ├── config.py              # institutos, períodos e cores
 │   ├── data.py                # leitura e validação do CSV
@@ -33,13 +35,15 @@ Pesquisas-Eleitorais-2026/
 │   ├── cartoes.py             # cartões (KPIs) já formatados
 │   ├── filtros.py             # resultados pré-calculados para os filtros
 │   ├── analises.py            # simulador, mapa de calor, ranking e destaques
+│   ├── ferramentas.py         # auditoria, conferência, importação e empacotamento
 │   ├── charts.py              # gráficos Plotly
 │   ├── build.py               # gera o HTML
 │   ├── cli.py                 # comandos do terminal
 │   └── templates/             # HTML (Jinja2) e CSS
-├── tests/                     # testes com pytest
+├── tests/                     # testes com pytest e teste de interface (jsdom)
 ├── requirements.txt
 ├── pyproject.toml
+├── PLANO.md                   # guia de continuidade e regras do projeto
 └── README.md
 ```
 
@@ -88,6 +92,14 @@ Outros comandos:
   ```
   pesquisas adicionar --data 2026-10-20 --instituto "Genial/Quaest" --lula 44 --flavio 45 --nulo 11 --margem-erro 2 --rej-lula 47 --rej-flavio 52
   ```
+
+Ferramentas de manutenção dos dados:
+
+- `pesquisas status`: resumo dos dados
+- `pesquisas auditar`: lista suspeitas (possível inversão Lula/Flávio, margem atípica, duplicata)
+- `pesquisas conferir FONTE.csv`: compara o CSV com uma lista externa
+- `pesquisas importar NOVAS.csv`: adiciona várias pesquisas de uma vez (`--simular` só mostra)
+- `pesquisas empacotar`: cria o CSV, o HTML offline e o zip da entrega
 
 Para rodar os testes:
 

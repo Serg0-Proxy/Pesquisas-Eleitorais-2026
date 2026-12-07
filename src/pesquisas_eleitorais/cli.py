@@ -13,6 +13,7 @@ from . import __version__
 from .build import construir_site
 from .config import CSV_PADRAO, REPO_URL_PADRAO, SAIDA_PADRAO
 from .data import DadosInvalidos, adicionar_pesquisa, ler_csv, preparar, salvar_csv, validar
+from .ferramentas import auditar, conferir, empacotar, importar, status
 from .metrics import medias_periodos
 
 
@@ -33,6 +34,19 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("validar", help="valida o CSV (nomes, datas, somas, duplicatas…)")
     sub.add_parser("medias", help="mostra as médias por período (outubro por semana) no terminal")
     sub.add_parser("ordenar", help="ordena o CSV por data")
+
+    sub.add_parser("status", help="resumo dos dados: total, último período, institutos e itens de atenção")
+    sub.add_parser("auditar", help="procura sinais de problema (possíveis inversões Lula/Flávio, margens, duplicatas…)")
+    c = sub.add_parser("conferir", help="compara o CSV com uma lista externa (colunas instituto,data,lula,flavio)")
+    c.add_argument("fonte", type=Path)
+    c.add_argument("--dias", type=int, default=1, help="tolerância de dias na data (padrão: 1)")
+    c.add_argument("--tolerancia", type=float, default=0.55, help="tolerância nos valores, p.p. (padrão: 0,55)")
+    i = sub.add_parser("importar", help="adiciona várias pesquisas de um CSV (mesmas colunas), validando tudo")
+    i.add_argument("novas", type=Path)
+    i.add_argument("--simular", action="store_true", help="só mostra o que entraria, sem gravar")
+    e = sub.add_parser("empacotar", help="valida, gera o HTML offline e cria o CSV, o HTML e o zip da entrega")
+    e.add_argument("--saida", type=Path, default=Path("entrega"), help="pasta de destino (padrão: entrega)")
+    e.add_argument("--repo-url", default=REPO_URL_PADRAO)
 
     a = sub.add_parser("adicionar", help="adiciona uma pesquisa ao CSV (validando tudo)")
     a.add_argument("--data", required=True, help="AAAA-MM-DD do último dia de campo")
@@ -73,6 +87,35 @@ def main(argv: Sequence[str] | None = None) -> int:
             df = ler_csv(args.csv)
             salvar_csv(df, args.csv)
             print(f"✓ {args.csv} ordenado por data")
+        elif args.comando == "status":
+            print(status(ler_csv(args.csv)))
+        elif args.comando == "auditar":
+            achados = auditar(ler_csv(args.csv))
+            for nivel in ("atenção", "info"):
+                grupo = [a for a in achados if a.nivel == nivel]
+                print(f"\n== {nivel.upper()} ({len(grupo)}) ==")
+                for a in grupo:
+                    print(f"  [{a.tipo}] {a.texto}")
+        elif args.comando == "conferir":
+            r = conferir(ler_csv(args.csv), pd.read_csv(args.fonte), dias=args.dias, tolerancia=args.tolerancia)
+            for titulo, itens in (
+                ("Na fonte e FORA do CSV", r.faltando),
+                ("Valores DIFERENTES", r.diferentes),
+                ("Possíveis INVERSÕES", r.invertidas),
+                ("No CSV e fora da fonte (dentro do intervalo dela)", r.so_no_csv),
+            ):
+                print(f"\n== {titulo} ({len(itens)}) ==")
+                for x in itens:
+                    print(f"  {x}")
+        elif args.comando == "importar":
+            novas = importar(args.csv, args.novas, simular=args.simular)
+            acao = "entrariam" if args.simular else "adicionadas"
+            print(f"✓ {len(novas)} pesquisas {acao}:")
+            for r in novas.itertuples():
+                print(f"  {r.data:%Y-%m-%d} {r.instituto}: Lula {r.lula:g} / Flávio {r.flavio:g} / nulo {r.nulo:g}")
+        elif args.comando == "empacotar":
+            for arq in empacotar(args.csv, Path.cwd(), args.saida, args.repo_url):
+                print(f"✓ {arq}")
         elif args.comando == "adicionar":
             df = adicionar_pesquisa(
                 args.csv,
