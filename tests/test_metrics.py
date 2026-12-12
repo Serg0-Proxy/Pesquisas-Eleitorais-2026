@@ -195,7 +195,7 @@ def test_placar_periodos_divide_outubro_em_quatro_semanas() -> None:
     df = carregar("data/pesquisas.csv")
     por_semana = placar_periodos(df, "intencao")
     nomes = list(por_semana["mes_nome"])
-    assert nomes[-4:] == ["Out 1 (01–04/10)", "Out 2 (05–11/10)", "Out 3 (12–18/10)", "Out 4 (19–25/10)"]
+    assert nomes[-4:] == ["1–4 out", "5–11 out", "12–18 out", "19–25 out"]
     # nada se perde: as quatro semanas somam todas as pesquisas de outubro com intenção de voto
     outubro = df[(df["data"] >= "2026-10-01") & df["lula"].notna() & df["flavio"].notna()]
     assert por_semana.tail(4)["total"].sum() == len(outubro)
@@ -214,19 +214,32 @@ def test_resultado_final_fecha_100_e_aparece_nos_graficos_de_intencao() -> None:
     assert any("Resultado final" in t and "51.8%" in t for t in textos)
 
 
-def test_placar_tem_uma_caixinha_por_pesquisa() -> None:
-    from pesquisas_eleitorais.charts import grafico_placar
+def test_placar_em_pontos_tem_um_ponto_por_pesquisa_e_cores_do_placar() -> None:
+    from pesquisas_eleitorais.charts import grafico_placar_pontos
     from pesquisas_eleitorais.data import carregar
-    from pesquisas_eleitorais.metrics import placar_periodos
+    from pesquisas_eleitorais.metrics import placar
 
     df = carregar("data/pesquisas.csv")
-    fig = grafico_placar(df, "intencao")
-    tabela = placar_periodos(df, "intencao")
-    caixas = [t for t in fig.data if t.showlegend is False]
-    assert len(caixas) == tabela["total"].max()
-    # somando as caixinhas existentes de cada linha, sai o total de pesquisas do período
-    for i, total in enumerate(tabela["total"]):
-        assert sum(1 for t in caixas if t.x[i] == 1) == total
+    for tipo in ("intencao", "rejeicao"):
+        fig = grafico_placar_pontos(df, tipo)
+        contagem = placar(df, tipo)
+        pontos = {t.name: len(t.x) for t in fig.data}
+        assert sum(pontos.values()) == contagem["total"]  # nenhuma pesquisa se perde nem se repete
+        assert sorted(pontos.values()) == sorted([contagem["lula"], contagem["empate"], contagem["flavio"]])
+        assert fig.layout.dragmode is False  # sem zoom
+    # sem nenhuma pesquisa com o indicador, não há gráfico
+    assert grafico_placar_pontos(df[df["instituto"] == "Colectta"], "rejeicao") is None
+
+
+def test_limites_dos_periodos() -> None:
+    from datetime import date
+
+    from pesquisas_eleitorais.config import limites_periodo
+
+    assert limites_periodo("Set") == (date(2026, 9, 1), date(2026, 9, 30))
+    assert limites_periodo("Dom1") == (date(2026, 10, 1), date(2026, 10, 4))
+    assert limites_periodo("Dom4") == (date(2026, 10, 19), date(2026, 10, 25))
+    assert limites_periodo("Dez") == (date(2026, 12, 1), date(2026, 12, 31))
 
 
 def test_erro_das_ultimas_pesquisas_compara_com_o_resultado_oficial() -> None:
@@ -268,9 +281,12 @@ def test_filtros_trazem_todos_os_institutos_e_valores_coerentes() -> None:
     v = f["variantes"]["Genial/Quaest"]["kpis"][ultimo["mes"]]["intencao"]
     assert v[0]["valor"] == f"{quaest.iloc[-1]['lula']:.1f}%"
     assert "média" not in v[0]["rotulo"]
-    # instituto sem rejeição: sem gráfico de rejeição e sem períodos no placar de rejeição
+    # instituto sem rejeição: sem gráfico de rejeição
     assert f["variantes"]["Colectta"]["fig_rejeicao"] is None
-    assert f["variantes"]["Colectta"]["placar"]["rejeicao"] == []
+    # o Placar não filtra por instituto: só a variante "todos" leva os dados dele
+    assert f["variantes"][""]["placar"]["intencao"] and f["variantes"][""]["fig_placar_intencao"]
+    assert f["variantes"]["Colectta"]["placar"] is None and f["variantes"]["Colectta"]["fig_placar_rejeicao"] is None
+    assert f["limites"]["Dom4"] == ["2026-10-19", "2026-10-25"]
     # as categorias de cada gráfico batem com a lista de períodos da variante (o recorte De–Até usa isso)
     for nome, variante in f["variantes"].items():
         assert len(variante["fig_intencao"]["data"][0]["x"]) == len(variante["periodos"]), nome
@@ -317,5 +333,143 @@ def test_mapa_de_calor_ranking_e_destaques() -> None:
     geral = medias_periodos(df)
     ordem = list(geral["mes"])
     textos = destaques(df, geral, geral, "Dom4", ordem, None)
-    assert [t["titulo"] for t in textos][:2] == ["Placar do período", "Votos válidos"]
-    assert "Lula 51.8%" in textos[1]["texto"]  # cita o resultado oficial em períodos do 2º turno
+    assert [t["titulo"] for t in textos] == ["Placar do período", "Rejeição", "Extremos"]
+    assert "Lula é mais rejeitado" in textos[1]["texto"]  # o cartão de rejeição segue como antes
+
+
+def test_nenhum_grafico_tem_zoom_nem_linha_guia() -> None:
+    from pesquisas_eleitorais.analises import grafico_calor, grafico_mudanca, mudanca, tabela_calor
+    from pesquisas_eleitorais.charts import grafico_intencao_mensal, grafico_placar_pontos, grafico_rejeicao_mensal
+    from pesquisas_eleitorais.data import carregar
+    from pesquisas_eleitorais.metrics import medias_periodos
+
+    df = carregar("data/pesquisas.csv")
+    med = medias_periodos(df)
+    figuras = [
+        grafico_intencao_mensal(med),
+        grafico_rejeicao_mensal(med),
+        grafico_placar_pontos(df, "intencao"),
+        grafico_calor(tabela_calor(df)),
+        grafico_mudanca(mudanca(df, "Set", "Dom4")),
+    ]
+    for fig in figuras:
+        assert fig.layout.dragmode is False  # sem zoom nem arraste
+        assert fig.layout.xaxis.fixedrange is True and fig.layout.yaxis.fixedrange is True
+        assert not fig.layout.xaxis.showspikes and not fig.layout.yaxis.showspikes  # sem linha-guia vertical
+    from pesquisas_eleitorais.metrics import medias_totais
+
+    totais = grafico_intencao_mensal(medias_totais(df, med), modo="totais")
+    assert totais.layout.dragmode is False and totais.layout.yaxis2.fixedrange is True  # nulos (eixo secundário) fixos
+
+
+def test_intencao_tem_area_suave_sob_lula_e_flavio_e_nenhuma_sob_nulos() -> None:
+    from pesquisas_eleitorais.charts import grafico_intencao_mensal
+    from pesquisas_eleitorais.data import carregar
+    from pesquisas_eleitorais.metrics import medias_periodos, medias_totais
+
+    df = carregar("data/pesquisas.csv")
+    med = medias_periodos(df)
+    validos = grafico_intencao_mensal(med)  # votos válidos: sem a linha de nulos e sem eixo secundário
+    assert [t.name for t in validos.data] == ["Lula", "Flávio"] and "yaxis2" not in validos.layout
+    totais = grafico_intencao_mensal(medias_totais(df, med), modo="totais")
+    por_nome = {t.name: t for t in totais.data}
+    assert por_nome["Lula"].fill == por_nome["Flávio"].fill == "tozeroy"
+    assert por_nome["Lula"].fillcolor.startswith("rgba(200, 69, 58")  # tom suavizado de Lula
+    assert por_nome["Nulo/Branco/NS"].fill is None
+
+
+def test_intencao_em_validos_soma_100_e_em_totais_usa_so_quem_divulgou_nulo() -> None:
+    from pesquisas_eleitorais.charts import grafico_intencao_mensal
+    from pesquisas_eleitorais.data import carregar
+    from pesquisas_eleitorais.metrics import medias_periodos, medias_totais
+
+    df = carregar("data/pesquisas.csv")
+    med = medias_periodos(df)
+    t = medias_totais(df, med).set_index("mes")
+    # 19–25 out: 2 dos 19 institutos só divulgaram válidos e saem da média dos totais
+    assert (int(med.set_index("mes").loc["Dom4", "n_intencao"]), int(t.loc["Dom4", "n_intencao"])) == (19, 17)
+    assert (t.loc["Dom4", "lula"], t.loc["Dom4", "flavio"], t.loc["Dom4", "nulo"]) == (46.1, 47.9, 6.0)
+    assert (
+        t.loc["Dom3", "n_intencao"] == 14
+        and t.loc["Jan", "n_intencao"] == med.set_index("mes").loc["Jan", "n_intencao"]
+    )
+    validos = grafico_intencao_mensal(med)
+    lula, flavio = validos.data[0], validos.data[1]
+    assert all(abs(a + b - 100) < 1e-6 for a, b in zip(lula.y, flavio.y, strict=True) if a is not None)
+    assert round(lula.y[-1], 1) == 49.2  # igual ao cartão principal
+    # eixo da direita (nulos) com o símbolo de % nos números
+    totais = grafico_intencao_mensal(medias_totais(df, med), modo="totais")
+    assert list(totais.layout.yaxis2.ticktext) == ["10%", "20%"]
+    # nomes completos dos períodos no eixo e no balão (nada de "Set")
+    assert totais.layout.xaxis.ticktext[8].startswith("Setembro<br>")
+
+
+def test_resultado_oficial_em_votos_totais() -> None:
+    from pesquisas_eleitorais.config import RESULTADO_FINAL, resultado_totais
+
+    r = resultado_totais()
+    assert abs(sum(r.values()) - 100) < 1e-9
+    assert (round(r["lula"], 2), round(r["flavio"], 2), round(r["nulo"], 2)) == (50.11, 46.65, 3.24)
+    v = RESULTADO_FINAL["votos"]  # os válidos batem com os percentuais oficiais dos válidos
+    assert round(100 * v["lula"] / (v["lula"] + v["flavio"]), 2) == RESULTADO_FINAL["lula"]
+    assert sum(v.values()) == 128_236_074  # comparecimento
+
+
+def test_cartao_principal_validos_totais_e_variacao() -> None:
+    from pesquisas_eleitorais.analises import cartao_principal
+    from pesquisas_eleitorais.data import carregar
+    from pesquisas_eleitorais.metrics import medias_periodos
+
+    df = carregar("data/pesquisas.csv")
+    geral = medias_periodos(df)
+    ordem = list(geral["mes"])
+    h = cartao_principal(geral, "Dom4", ordem, False, df)
+    assert h["titulo"] == "19–25 out"
+    assert (h["validos"]["lula"], h["validos"]["flavio"]) == (49.2, 50.8)
+    assert h["validos"]["var_lula"] > 0 > h["validos"]["var_flavio"]  # variação vs. período anterior
+    # totais: só entram institutos com nulo > 0 (os que divulgam apenas válidos ficam fora)
+    assert h["totais"]["origem"] == "média de 17 institutos"
+    assert abs(h["totais"]["lula"] + h["totais"]["flavio"] + h["totais"]["nulo"] - 100) < 0.2
+    assert "2 de 19 institutos" in h["aviso"]
+    # instituto que só divulga válidos: as duas opções ficam iguais e há aviso
+    so_validos = df[df["instituto"] == "Colectta"]
+    g = medias_periodos(so_validos)
+    c = cartao_principal(g, "Dom4", ordem, True, so_validos)
+    assert c["iguais"] and c["totais"]["nulo"] is None and c["totais"]["lula"] == c["validos"]["lula"]
+    assert c["aviso"] == "Esta pesquisa não traz votos além dos válidos."
+
+
+def test_figuras_por_periodo_so_com_inicio_antes_do_fim() -> None:
+    from pesquisas_eleitorais.analises import figuras_por_periodo, mudanca, pares_de_periodos, tabela_calor
+    from pesquisas_eleitorais.data import carregar
+
+    df = carregar("data/pesquisas.csv")
+    f = figuras_por_periodo(df)
+    p = f["periodos"]
+    assert len(f["calor"]) == len(f["mudanca"]) == len(pares_de_periodos(p)) == len(p) * (len(p) - 1) // 2
+    assert all(p.index(a) < p.index(b) for a, b in (k.split("|") for k in f["calor"]))  # nunca igual nem invertido
+    assert "Set|Dom4" in f["calor"] and "Dom4|Set" not in f["calor"] and "Set|Set" not in f["calor"]
+    # o padrão (Set → 19–25 out) é idêntico ao mapa e à mudança de antes
+    assert list(tabela_calor(df).columns) == ["Set", "Dom1", "Dom2", "Dom3", "Dom4"]
+    assert f["calor"]["Set|Dom4"]["data"][0]["x"] == ["Setembro", "1–4 out", "5–11 out", "12–18 out", "19–25 out"]
+    assert len(f["mudanca"]["Set|Dom4"]["data"][0]["y"]) == len(mudanca(df, "Set", "Dom4"))
+    # o mapa de calor de um intervalo só traz as colunas dele
+    assert f["calor"]["Jan|Mar"]["data"][0]["x"] == ["Janeiro", "Fevereiro", "Março"]
+
+
+def test_grafico_de_erro_tem_legendas_destacadas_dos_dois_lados() -> None:
+    from pesquisas_eleitorais.charts import grafico_erro_pesquisas
+    from pesquisas_eleitorais.config import RESULTADO_FINAL
+    from pesquisas_eleitorais.data import carregar
+    from pesquisas_eleitorais.metrics import erro_ultimas_pesquisas, resumo_erro
+
+    df = carregar("data/pesquisas.csv")
+    erros = erro_ultimas_pesquisas(df, RESULTADO_FINAL)
+    fig = grafico_erro_pesquisas(erros, resumo_erro(erros)["media"])
+    textos = {a.text: a for a in fig.layout.annotations}
+    menos = next(a for t, a in textos.items() if "menos votos" in t)
+    mais = next(a for t, a in textos.items() if "mais votos" in t)
+    assert menos.xanchor == "left" and mais.xanchor == "right"
+    assert menos.text.startswith("<b>") and menos.font.size >= 12  # em negrito e maior
+    assert menos.font.color != mais.font.color and menos.bordercolor and mais.bordercolor
+    assert fig.layout.margin.t >= 90  # espaço para as legendas não serem cortadas

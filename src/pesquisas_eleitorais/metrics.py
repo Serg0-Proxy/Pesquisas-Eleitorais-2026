@@ -6,7 +6,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -99,6 +99,49 @@ def medias_periodos(df: pd.DataFrame) -> pd.DataFrame:
     rejeição, a mais recente que traga rejeição).
     """
     return _medias(df, "periodo", PERIODOS_GERAIS, PERIODOS_GERAIS_NOME)
+
+
+def so_com_totais(ultimas: pd.DataFrame) -> pd.DataFrame:
+    """Tira quem só divulgou votos válidos (nulo = 0): sem a contagem dos inválidos, a média dos totais distorce."""
+    return ultimas[ultimas["nulo"] > 0]
+
+
+def totais_periodo(df: pd.DataFrame, periodo: str) -> dict[str, Any]:
+    """Médias dos votos TOTAIS (Lula, Flávio e nulo/branco/NS) de um período, mais `n` e `n_total` de institutos.
+
+    Segue a regra do LEMBRETE (a última pesquisa de cada instituto) e o corte de `so_com_totais`.
+    """
+    d = df[df["lula"].notna() & df["flavio"].notna() & (df["periodo"] == periodo)]
+    g = _ultima_pesquisa_por_instituto(d)
+    com_nulo = so_com_totais(g)
+    return {
+        "n": len(com_nulo),
+        "n_total": len(g),
+        "lula": media_meio_para_cima(com_nulo["lula"]),
+        "flavio": media_meio_para_cima(com_nulo["flavio"]),
+        "nulo": media_meio_para_cima(com_nulo["nulo"]),
+    }
+
+
+def medias_totais(df: pd.DataFrame, referencia: pd.DataFrame) -> pd.DataFrame:
+    """Médias por período dos votos TOTAIS: fica de fora quem só divulgou votos válidos (nulo = 0).
+
+    Vale a regra do LEMBRETE: primeiro a pesquisa mais recente de cada instituto no período e só então o corte;
+    quem tinha a última pesquisa só em válidos sai daquele período. O resultado tem os mesmos períodos de
+    `referencia` (as médias de todos os institutos): períodos sem nenhum instituto com totais ficam vazios.
+    """
+    d = df[df["lula"].notna() & df["flavio"].notna()]
+    ultimas = d.sort_values(["data", "ord"]).groupby(["periodo", "instituto"]).tail(1)  # a mais recente de cada um
+    com_nulo = so_com_totais(ultimas)
+    base = referencia[["mes", "mes_nome", "mes_abrev"]]
+    if com_nulo.empty:
+        medias = pd.DataFrame(columns=["mes", "n_intencao", "lula", "flavio", "nulo"])
+    else:
+        medias = medias_periodos(com_nulo)[["mes", "n_intencao", "lula", "flavio", "nulo"]]
+    saida = base.merge(medias, on="mes", how="left")
+    saida["n_intencao"] = saida["n_intencao"].fillna(0).astype(int)
+    saida["n"] = saida["n_intencao"]
+    return saida
 
 
 # ---------------------------------------------------------------------------

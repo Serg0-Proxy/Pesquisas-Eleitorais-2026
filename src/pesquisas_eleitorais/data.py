@@ -181,7 +181,7 @@ def adicionar_pesquisa(
                 "margem_erro": margem_erro,
             }
         ]
-    ).astype({c: "float64" for c in COLUNAS_NUMERICAS})
+    ).astype(dict.fromkeys(COLUNAS_NUMERICAS, "float64"))
 
     df = pd.concat([ler_csv(caminho), nova], ignore_index=True)
     df = df.sort_values("data", kind="stable").reset_index(drop=True)  # empates: nova fica depois

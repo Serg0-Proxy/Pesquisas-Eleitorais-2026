@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from .build import construir_site
-from .config import DATA_1_TURNO, INSTITUTOS, REPO_URL_PADRAO
+from .config import AUDITORIA_CONFIRMADA, DATA_1_TURNO, INSTITUTOS, REPO_URL_PADRAO
 from .data import DadosInvalidos, ler_csv, normalizar_instituto, preparar, salvar_csv, validar
 from .metrics import medias_periodos
 
@@ -36,6 +36,21 @@ def _rotulo(r: pd.Series) -> str:
 
 def auditar(df: pd.DataFrame) -> list[Achado]:
     """Procura sinais de problema nos dados. Tudo aqui é **suspeita**: confirme na fonte antes de mexer."""
+    achados = _auditar(df)
+    return [a for a in achados if not _confirmado(a)]
+
+
+def _confirmado(a: Achado) -> bool:
+    """True se o achado já foi conferido na fonte (`config.AUDITORIA_CONFIRMADA`). Texto: `DD/MM Instituto: ...`."""
+    cabeca = a.texto.split(":", 1)[0]
+    dia_mes, _, instituto = cabeca.partition(" ")
+    return any(
+        ch[0][8:10] + "/" + ch[0][5:7] == dia_mes and ch[1] == instituto and ch[2] == a.tipo
+        for ch in AUDITORIA_CONFIRMADA
+    )
+
+
+def _auditar(df: pd.DataFrame) -> list[Achado]:
     achados: list[Achado] = []
     voto = df[df["lula"].notna() & df["flavio"].notna()].copy()
     voto["dif"] = voto["lula"] - voto["flavio"]
@@ -117,6 +132,11 @@ class Conferencia:
 
 def conferir(df: pd.DataFrame, fonte: pd.DataFrame, dias: int = 1, tolerancia: float = 0.55) -> Conferencia:
     """Compara com uma fonte (colunas `instituto,data,lula,flavio`). `tolerancia` aceita arredondamento."""
+    faltam = {"instituto", "data", "lula", "flavio"} - set(fonte.columns)
+    if faltam:
+        raise DadosInvalidos(
+            [f"o arquivo de fonte precisa das colunas instituto,data,lula,flavio (faltam: {', '.join(sorted(faltam))})"]
+        )
     fonte = fonte.copy()
     fonte["instituto"] = fonte["instituto"].map(normalizar_instituto)
     fonte["data"] = pd.to_datetime(fonte["data"])
@@ -201,14 +221,28 @@ def status(df: pd.DataFrame) -> str:
 # ---------------------------------------------------------------------------
 # Empacotamento para entrega
 # ---------------------------------------------------------------------------
-IGNORAR = {".venv", "venv", "site", "node_modules", "__pycache__", ".pytest_cache", ".ruff_cache", ".git"}
+IGNORAR = {
+    ".venv",
+    "venv",
+    "site",
+    "entrega",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".git",
+    ".coverage",
+}
 
 
-def _arquivos_do_pacote(raiz: Path) -> list[Path]:
+def _arquivos_do_pacote(raiz: Path, excluir: Path | None = None) -> list[Path]:
+    """Arquivos do projeto para o zip, sem lixo e sem a pasta de saída (`excluir`), para o zip não se incluir."""
+    excluir = excluir.resolve() if excluir else None
     return sorted(
         p
         for p in raiz.rglob("*")
         if p.is_file()
+        and (excluir is None or excluir not in p.resolve().parents)
         and not (set(p.relative_to(raiz).parts) & IGNORAR)
         and not any(parte.endswith(".egg-info") for parte in p.relative_to(raiz).parts)
         and p.suffix != ".pyc"
@@ -228,8 +262,11 @@ def empacotar(csv: Path, raiz: Path, saida: Path, repo_url: str = REPO_URL_PADRA
     destino_csv = saida / "pesquisas.csv"
     destino_csv.write_bytes(csv.read_bytes())
     pacote = saida / "pesquisas-eleitorais-2026-python.zip"
-    with zipfile.ZipFile(pacote, "w", zipfile.ZIP_DEFLATED) as z:
-        for arq in _arquivos_do_pacote(raiz):
+    arquivos = _arquivos_do_pacote(raiz, excluir=saida)
+    temporario = pacote.with_suffix(".zip.tmp")
+    with zipfile.ZipFile(temporario, "w", zipfile.ZIP_DEFLATED) as z:
+        for arq in arquivos:
             z.write(arq, Path(raiz.name) / arq.relative_to(raiz))
+    temporario.replace(pacote)
     shutil.rmtree(saida / "_site", ignore_errors=True)
     return [destino_csv, destino_html, pacote]

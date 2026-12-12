@@ -30,6 +30,9 @@ def _parser() -> argparse.ArgumentParser:
     b.add_argument("--saida", type=Path, default=SAIDA_PADRAO, help=f"pasta de saída (padrão: {SAIDA_PADRAO})")
     b.add_argument("--offline", action="store_true", help="embute o Plotly.js no HTML (arquivo autossuficiente)")
     b.add_argument("--repo-url", default=REPO_URL_PADRAO, help="link do repositório exibido no site")
+    b.add_argument(
+        "--historico", type=Path, help="pasta com historico.csv e historico_eleicoes.csv (padrão: pasta de dados)"
+    )
 
     sub.add_parser("validar", help="valida o CSV (nomes, datas, somas, duplicatas…)")
     sub.add_parser("medias", help="mostra as médias por período (outubro por semana) no terminal")
@@ -71,7 +74,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         if args.comando == "build":
-            destino = construir_site(args.csv, args.saida, offline=args.offline, repo_url=args.repo_url)
+            destino = construir_site(
+                args.csv, args.saida, offline=args.offline, repo_url=args.repo_url, pasta_historico=args.historico
+            )
             print(f"✓ site gerado em {destino}")
         elif args.comando == "validar":
             df = ler_csv(args.csv)
@@ -131,7 +136,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"✓ pesquisa adicionada — agora são {len(df)} no total")
     except DadosInvalidos as erro:
         return _falha(erro)
-    except (FileNotFoundError, pd.errors.EmptyDataError) as erro:
+    except (FileNotFoundError, pd.errors.EmptyDataError, pd.errors.ParserError) as erro:
         print(f"✗ {erro}", file=sys.stderr)
         return 1
     return 0

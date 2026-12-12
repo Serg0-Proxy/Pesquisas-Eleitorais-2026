@@ -14,40 +14,41 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from .config import (
+    COR_BORDA_BARRA,
     COR_FLAVIO,
+    COR_FUNDO_PONTO,
     COR_GRADE,
-    COR_GUIA_ESCURO,
     COR_LULA,
+    COR_MEDIA,
     COR_NULO,
     COR_PLACAR_EMPATE,
-    COR_PLACAR_EMPATE_LINHA,
     COR_PLACAR_FLAVIO,
-    COR_PLACAR_FLAVIO_LINHA,
     COR_PLACAR_LULA,
-    COR_PLACAR_LULA_LINHA,
     COR_REGUA,
     COR_TEXTO,
-    ESPESSURA_GUIA,
     FONTE,
+    FONTE_ROTULO,
     HOVER_BORDA,
     HOVER_FLAVIO,
     HOVER_FUNDO,
     HOVER_LULA,
     HOVER_TEXTO,
     RESULTADO_FINAL,
+    resultado_totais,
 )
 from .metrics import (
+    COLUNAS_TIPO,
+    classificar_pesquisas,
     eixo_intencao,
     eixo_simples,
-    placar_periodos,
 )
 
 
 def _layout(altura: int, **extra: Any) -> dict[str, Any]:
-    """Layout comum: fundo transparente e tons neutros (funcionam em tema claro e escuro)."""
+    """Layout comum: fundo transparente, texto em EB Garamond e caixas de hover quentes e opacas."""
     base: dict[str, Any] = {
         "height": altura,
-        "font": {"family": FONTE, "size": 12, "color": COR_TEXTO},
+        "font": {"family": FONTE, "size": 14, "color": COR_TEXTO},
         "paper_bgcolor": "rgba(0,0,0,0)",
         "plot_bgcolor": "rgba(0,0,0,0)",
         "margin": {"l": 52, "r": 52, "t": 28, "b": 48},
@@ -55,22 +56,19 @@ def _layout(altura: int, **extra: Any) -> dict[str, Any]:
         "hoverlabel": {
             "bgcolor": HOVER_FUNDO,
             "bordercolor": HOVER_BORDA,
-            "font": {"family": FONTE, "color": HOVER_TEXTO, "size": 12},
+            "font": {"family": FONTE, "color": HOVER_TEXTO, "size": 15},
+            "align": "left",
         },
     }
     return base | extra
 
 
-def _guia_x() -> dict[str, Any]:
-    """Linha-guia vertical do hover unificado: violeta fraca, bem fina e presa aos pontos."""
-    return {
-        "showspikes": True,
-        "spikemode": "across",
-        "spikesnap": "data",
-        "spikedash": "solid",
-        "spikethickness": ESPESSURA_GUIA,
-        "spikecolor": COR_GUIA_ESCURO,
-    }
+def travar_zoom(fig: go.Figure) -> go.Figure:
+    """Nenhum gráfico tem zoom, arraste ou linha-guia: a interação é só pelo balão de informações."""
+    fig.update_xaxes(fixedrange=True, showspikes=False)
+    fig.update_yaxes(fixedrange=True, showspikes=False)
+    fig.update_layout(dragmode=False)
+    return fig
 
 
 def _regua(n: int) -> list[dict[str, Any]]:
@@ -119,9 +117,9 @@ def _valores_geral(med: pd.DataFrame, comparar: pd.DataFrame, coluna: str) -> li
 
 
 def _eixo_periodos(fig: go.Figure, med: pd.DataFrame, coluna_n: str, unico: bool = False) -> None:
-    """Legenda curta no eixo ("Jan", "Out 1"...) e régua; o hover continua mostrando o nome completo."""
+    """Nome completo do período e nº de institutos no eixo (o balão usa o mesmo texto) e régua entre os períodos."""
     n = len(med)
-    textos = [f"{r.mes_abrev}<br>{_n_texto(getattr(r, coluna_n), unico, True)}" for r in med.itertuples()]
+    textos = [f"{r.mes_nome}<br>{_n_texto(getattr(r, coluna_n), unico, True)}" for r in med.itertuples()]
     fig.update_xaxes(tickmode="array", tickvals=list(range(n)), ticktext=textos)
     fig.update_layout(shapes=_regua(n))
 
@@ -139,44 +137,58 @@ def _validos(lula: pd.Series | list[float], flavio: pd.Series | list[float]) -> 
     return v_l, v_f
 
 
-def _caixa_validos(titulo: str, lula: float, flavio: float, *, y: float) -> dict[str, Any]:
-    """Caixinha (annotation opaca) com os votos válidos, acima do gráfico e alinhada à direita."""
+def _caixa(titulo: str, partes: list[tuple[str, float, str]], *, y: float, xshift: float = 0) -> dict[str, Any]:
+    """Caixinha no canto do gráfico: título e, abaixo, "Lula x% × Flávio y%" (ou com o nulo no meio)."""
+    corpo = "  ×  ".join(f'<span style="color:{cor}"><b>{nome} {valor:.1f}%</b></span>' for nome, valor, cor in partes)
     return {
-        "text": (
-            f"<b>Votos válidos</b> · {titulo}<br>"
-            f'<span style="color:{HOVER_LULA}"><b>Lula {lula:.1f}%</b></span>'
-            "  ×  "
-            f'<span style="color:{HOVER_FLAVIO}"><b>Flávio {flavio:.1f}%</b></span>'
-        ),
+        "text": f"{titulo}<br>{corpo}",
         "xref": "paper",
         "yref": "paper",
         "x": 1,
         "y": y,
         "xanchor": "right",
         "yanchor": "bottom",
+        "xshift": xshift,
         "showarrow": False,
         "align": "right",
         "bgcolor": HOVER_FUNDO,
         "bordercolor": HOVER_BORDA,
         "borderwidth": 1,
         "borderpad": 6,
-        "font": {"family": FONTE, "size": 11, "color": HOVER_TEXTO},
+        "font": {"family": FONTE, "size": 13, "color": HOVER_TEXTO},
     }
 
 
-def _caixa_resultado(titulo_validos: str, *, y: float) -> dict[str, Any]:
-    """Caixinha com o resultado oficial do 2º turno, à esquerda da dos votos válidos."""
+def _caixas_intencao(titulo: str, lula: float, flavio: float, nulo: float | None, *, y: float) -> list[dict[str, Any]]:
+    """Par de caixinhas: o resultado oficial (à esquerda) e o último período do gráfico (à direita).
+
+    Sem `nulo` o gráfico é de votos válidos; com `nulo`, de votos totais (e o oficial também vira totais).
+    """
     r = RESULTADO_FINAL
-    caixa = _caixa_validos("", r["lula"], r["flavio"], y=y)
-    caixa["text"] = (
-        f"<b>Resultado final</b> · 2º turno ({r['data']:%d/%m})<br>"
-        f'<span style="color:{HOVER_LULA}"><b>Lula {r["lula"]:.1f}%</b></span>'
-        "  ×  "
-        f'<span style="color:{HOVER_FLAVIO}"><b>Flávio {r["flavio"]:.1f}%</b></span>'
-    )
-    # desloca para a esquerda a largura estimada da caixinha dos votos válidos (+ um respiro)
-    caixa["xshift"] = -(len(f"Votos válidos · {titulo_validos}") * 6.3 + 14 + 10)
-    return caixa
+    totais = nulo is not None
+    c_l, c_f, c_n = HOVER_LULA, HOVER_FLAVIO, HOVER_TEXTO
+    if totais:
+        o = resultado_totais()
+        oficial = [("Lula", o["lula"], c_l), ("Nulo/Branco", o["nulo"], c_n), ("Flávio", o["flavio"], c_f)]
+        atual = [("Lula", lula, c_l), ("Nulo/Branco/NS", nulo, c_n), ("Flávio", flavio, c_f)]
+        tipo = "Votos totais"
+    else:
+        oficial = [("Lula", r["lula"], c_l), ("Flávio", r["flavio"], c_f)]
+        atual = [("Lula", lula, c_l), ("Flávio", flavio, c_f)]
+        tipo = "Votos válidos"
+    texto_atual = f"{tipo} · {titulo}  " + "  ×  ".join(f"{n} {v:.1f}%" for n, v, _ in atual)
+    # desloca para a esquerda a largura estimada da caixinha da direita (+ um respiro)
+    largura = len(texto_atual) * 3.6 + 30
+    return [
+        _caixa(f"<b>{tipo}</b> · {titulo}", atual, y=y),
+        _caixa(f"<b>Resultado final</b> · 2º turno ({r['data']:%d/%m})", oficial, y=y, xshift=-largura),
+    ]
+
+
+def _rgba(hexa: str, alfa: float) -> str:
+    """'#c8453a' -> 'rgba(200, 69, 58, alfa)' (área suave sob a linha)."""
+    r, g, b = (int(hexa[i : i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r}, {g}, {b}, {alfa})"
 
 
 def _serie(
@@ -188,16 +200,9 @@ def _serie(
     *,
     tracejado: bool = False,
     com_texto: bool = True,
-    validos: list[float] | None = None,
+    area: bool = True,
 ) -> go.Scatter:
     valores = [None if pd.isna(v) else float(v) for v in y]
-    if validos is None:
-        extra: dict[str, Any] = {"hovertemplate": f"{nome}: %{{y:.1f}}%<extra></extra>"}
-    else:  # mostra, junto da intenção, a taxa de votos válidos daquele ponto
-        extra = {
-            "customdata": [None if pd.isna(v) else float(v) for v in validos],
-            "hovertemplate": f"{nome}: %{{y:.1f}}% · válidos %{{customdata:.1f}}%<extra></extra>",
-        }
     return go.Scatter(
         x=x,
         y=valores,
@@ -205,11 +210,13 @@ def _serie(
         mode="lines+markers+text" if com_texto else "lines+markers",
         text=[f"{v:.1f}" if v is not None else "" for v in valores],
         textposition=posicoes,
-        textfont={"color": cor, "size": 11},
-        line={"color": cor, "width": 2 if tracejado else 2.5, "dash": "dash" if tracejado else "solid"},
-        marker={"size": 7 if tracejado else 9, "color": "white", "line": {"color": cor, "width": 2.5}},
+        textfont={"color": cor, "size": 13},
+        line={"color": cor, "width": 1.4 if tracejado else 2, "dash": "dash" if tracejado else "solid"},
+        marker={"size": 6 if tracejado else 8, "color": COR_FUNDO_PONTO, "line": {"color": cor, "width": 2}},
+        fill="tozeroy" if area and not tracejado else None,  # área suave sob a linha, como no site de referência
+        fillcolor=_rgba(cor, 0.10) if area and not tracejado else None,
         connectgaps=True,
-        **extra,
+        hovertemplate=f"{nome}: %{{y:.1f}}%<extra></extra>",
     )
 
 
@@ -225,61 +232,79 @@ def _posicoes(lula: pd.Series, flavio: pd.Series) -> tuple[list[str], list[str]]
 # ---------------------------------------------------------------------------
 # Médias mensais
 # ---------------------------------------------------------------------------
+def _geral_como(modo: str, med: pd.DataFrame, comparar: pd.DataFrame | None) -> tuple[list[float], list[float]]:
+    """Linhas da média geral (para um instituto filtrado) no mesmo modo do gráfico: válidos ou totais."""
+    if comparar is None:
+        return [], []
+    g_l, g_f = _valores_geral(med, comparar, "lula"), _valores_geral(med, comparar, "flavio")
+    return (g_l, g_f) if modo == "totais" else _validos(g_l, g_f)
+
+
 def grafico_intencao_mensal(
-    med: pd.DataFrame, *, unico: bool = False, comparar: pd.DataFrame | None = None
-) -> go.Figure:
-    """Lula e Flávio no eixo esquerdo (ampliado); Nulo/Branco/NS no eixo direito, mais embaixo.
+    med: pd.DataFrame, *, unico: bool = False, comparar: pd.DataFrame | None = None, modo: str = "validos"
+) -> go.Figure | None:
+    """Intenção de voto por período, em votos válidos ou em votos totais.
+
+    - `modo="validos"`: Lula e Flávio como parcela dos válidos (soma 100); sem a linha de nulos.
+    - `modo="totais"`: Lula e Flávio no eixo esquerdo (ampliado) e Nulo/Branco/NS no direito, mais embaixo.
+      Quem só divulgou votos válidos já deve ter sido tirado de `med` (ver `metrics.medias_totais`).
 
     `unico`: o gráfico é de um instituto só (os rótulos falam em pesquisas, não em institutos).
-    `comparar`: médias gerais (mesmo formato de `med`), desenhadas como linhas pontilhadas.
+    `comparar`: médias gerais (mesmo modo e formato de `med`), desenhadas como linhas pontilhadas.
+    Devolve None quando nenhum período tem dado.
     """
-    ger_l = _valores_geral(med, comparar, "lula") if comparar is not None else []
-    ger_f = _valores_geral(med, comparar, "flavio") if comparar is not None else []
-    voto = pd.concat([med["lula"], med["flavio"], pd.Series(ger_l + ger_f, dtype=float)]).dropna()
-    eixo = eixo_intencao(voto, med["nulo"].dropna())  # períodos só com rejeição não têm intenção
+    totais = modo == "totais"
+    if not med["lula"].notna().any():
+        return None
+    if totais:
+        serie_l, serie_f = med["lula"], med["flavio"]
+    else:
+        v_l, v_f = _validos(med["lula"], med["flavio"])
+        serie_l, serie_f = pd.Series(v_l, index=med.index), pd.Series(v_f, index=med.index)
+    ger_l, ger_f = _geral_como(modo, med, comparar)
+    voto = pd.concat([serie_l, serie_f, pd.Series(ger_l + ger_f, dtype=float)]).dropna()
+    eixo = eixo_intencao(voto, med["nulo"].dropna()) if totais else eixo_simples(voto)
     n_col = "n" if unico else "n_intencao"
     rotulos = [f"{r.mes_nome}<br>{_n_texto(getattr(r, n_col), unico, False)}" for r in med.itertuples()]
-    pos_l, pos_f = _posicoes(med["lula"], med["flavio"])
-    val_l, val_f = _validos(med["lula"], med["flavio"])
+    pos_l, pos_f = _posicoes(serie_l, serie_f)
 
-    fig = make_subplots(specs=[[{"secondary_y": True}]])
-    fig.add_trace(_serie("Lula", rotulos, med["lula"], COR_LULA, pos_l, validos=val_l), secondary_y=False)
-    fig.add_trace(_serie("Flávio", rotulos, med["flavio"], COR_FLAVIO, pos_f, validos=val_f), secondary_y=False)
-    fig.add_trace(
-        _serie("Nulo/Branco/NS", rotulos, med["nulo"], COR_NULO, "bottom center", tracejado=True),
-        secondary_y=True,
-    )
+    fig = make_subplots(specs=[[{"secondary_y": True}]]) if totais else go.Figure()
+    sec = {"secondary_y": False} if totais else {}
+    fig.add_trace(_serie("Lula", rotulos, serie_l, COR_LULA, pos_l), **sec)
+    fig.add_trace(_serie("Flávio", rotulos, serie_f, COR_FLAVIO, pos_f), **sec)
+    if totais:
+        fig.add_trace(
+            _serie("Nulo/Branco/NS", rotulos, med["nulo"], COR_NULO, "bottom center", tracejado=True),
+            secondary_y=True,
+        )
     if comparar is not None:
-        fig.add_trace(_linha_geral("Lula (média geral)", rotulos, ger_l, COR_LULA), secondary_y=False)
-        fig.add_trace(_linha_geral("Flávio (média geral)", rotulos, ger_f, COR_FLAVIO), secondary_y=False)
-    k = max(i for i, v in enumerate(val_l) if not pd.isna(v))  # último período COM intenção de voto
-    titulo = str(med.iloc[k]["mes_nome"])  # é o que a caixinha de votos válidos mostra
-    caixas = [
-        _caixa_validos(titulo, val_l[k], val_f[k], y=1.02),
-        _caixa_resultado(titulo, y=1.02),
-    ]
+        fig.add_trace(_linha_geral("Lula (média geral)", rotulos, ger_l, COR_LULA), **sec)
+        fig.add_trace(_linha_geral("Flávio (média geral)", rotulos, ger_f, COR_FLAVIO), **sec)
+    k = max(i for i, v in enumerate(serie_l) if not pd.isna(v))  # último período COM intenção de voto
+    nulo_k = float(med.iloc[k]["nulo"]) if totais else None
+    caixas = _caixas_intencao(
+        str(med.iloc[k]["mes_nome"]), float(serie_l.iloc[k]), float(serie_f.iloc[k]), nulo_k, y=1.02
+    )
     fig.update_layout(
         **_layout(380, hovermode="x unified", margin={"l": 52, "r": 52, "t": 64, "b": 56}, annotations=caixas)
     )
-    fig.update_xaxes(type="category", showgrid=False, tickangle=0, **_guia_x())
+    fig.update_xaxes(type="category", showgrid=False, tickangle=0)
     _eixo_periodos(fig, med, n_col, unico)
-    fig.update_yaxes(
-        range=[eixo.y_min, eixo.y_max],
-        dtick=eixo.passo,
-        ticksuffix="%",
-        gridcolor=COR_GRADE,
-        zeroline=False,
-        secondary_y=False,
-    )
-    fig.update_yaxes(
-        range=[0, eixo.y2_max],
-        tickvals=list(eixo.y2_ticks),
-        ticksuffix="%",
-        showgrid=False,
-        zeroline=False,
-        secondary_y=True,
-    )
-    return fig
+    eixo_y = {"range": [eixo.y_min, eixo.y_max], "dtick": eixo.passo, "ticksuffix": "%", "gridcolor": COR_GRADE}
+    if totais:
+        fig.update_yaxes(**eixo_y, zeroline=False, secondary_y=False)
+        fig.update_yaxes(
+            range=[0, eixo.y2_max],
+            tickvals=list(eixo.y2_ticks),
+            ticktext=[f"{t}%" for t in eixo.y2_ticks],  # com tickvals o Plotly ignora o ticksuffix: o texto vai pronto
+            showgrid=False,
+            zeroline=False,
+            secondary_y=True,
+        )
+    else:
+        fig.update_yaxes(**eixo_y, zeroline=False)
+        fig.add_hline(y=50, line={"color": COR_REGUA, "width": 1, "dash": "dot"})  # maioria dos válidos
+    return travar_zoom(fig)
 
 
 def grafico_rejeicao_mensal(
@@ -299,7 +324,7 @@ def grafico_rejeicao_mensal(
         fig.add_trace(_linha_geral("Rejeição Lula (média geral)", rotulos, ger_l, COR_LULA))
         fig.add_trace(_linha_geral("Rejeição Flávio (média geral)", rotulos, ger_f, COR_FLAVIO))
     fig.update_layout(**_layout(380, hovermode="x unified", margin={"l": 52, "r": 52, "t": 28, "b": 56}))
-    fig.update_xaxes(type="category", showgrid=False, tickangle=0, **_guia_x())
+    fig.update_xaxes(type="category", showgrid=False, tickangle=0)
     _eixo_periodos(fig, med, n_col, unico)
     fig.update_yaxes(
         range=[eixo.y_min, eixo.y_max],
@@ -308,105 +333,110 @@ def grafico_rejeicao_mensal(
         gridcolor=COR_GRADE,
         zeroline=False,
     )
-    return fig
-
-
-PLACAR_ALTURA_BASE = 90  # px acima das linhas do placar (legenda e margens)
-PLACAR_ALTURA_LINHA = 32  # px de cada período no placar
+    return travar_zoom(fig)
 
 
 # ---------------------------------------------------------------------------
-# Placar (visão "todos os meses")
+# Placar (visão "todos os períodos"): linha do tempo de pontos
 # ---------------------------------------------------------------------------
-def grafico_placar(df: pd.DataFrame, tipo: str) -> go.Figure | None:
-    """Placar por período: uma caixinha por pesquisa, coladas lado a lado (Lula, empate e Flávio).
+def grafico_placar_pontos(df: pd.DataFrame, tipo: str) -> go.Figure | None:
+    """Um ponto por pesquisa: data no eixo x e diferença Lula − Flávio (p.p.) no eixo y.
 
-    Devolve None quando não há nenhuma pesquisa para contar (por exemplo, instituto sem rejeição).
+    A cor segue `classificar` (vermelho: Lula à frente; cinza: empate técnico; azul: Flávio à frente) e a
+    barra vertical de cada ponto é a margem de erro da própria pesquisa. A faixa cinza marca a margem de
+    erro mais comum (mediana) como referência. Devolve None quando não há pesquisa para mostrar.
     """
-    tabela = placar_periodos(df, tipo)  # type: ignore[arg-type]
-    if tabela.empty or tabela["total"].sum() == 0:
+    col_l, col_f = COLUNAS_TIPO[tipo]
+    d = df[df[col_l].notna() & df[col_f].notna()]
+    if d.empty:
         return None
+    classes = classificar_pesquisas(d, tipo)  # type: ignore[arg-type]
+    dif = (d[col_l] - d[col_f]).round(6)
     nomes = {
-        "intencao": ("Lula à frente", "Flávio à frente"),
-        "rejeicao": ("Lula mais rejeitado", "Flávio mais rejeitado"),
+        "intencao": ("Lula à frente", "Flávio à frente", "Lula", "Flávio"),
+        "rejeicao": ("Lula mais rejeitado", "Flávio mais rejeitado", "Rejeição Lula", "Rejeição Flávio"),
     }[tipo]
     estilos = (
-        ("lula", nomes[0], COR_PLACAR_LULA, COR_PLACAR_LULA_LINHA),
-        ("empate", "Empate técnico", COR_PLACAR_EMPATE, COR_PLACAR_EMPATE_LINHA),
-        ("flavio", nomes[1], COR_PLACAR_FLAVIO, COR_PLACAR_FLAVIO_LINHA),
+        ("lula", nomes[0], COR_PLACAR_LULA),
+        ("empate", "Empate técnico", COR_PLACAR_EMPATE),
+        ("flavio", nomes[1], COR_PLACAR_FLAVIO),
     )
     fig = go.Figure()
-    # entradas da legenda (traços vazios): as caixinhas em si não aparecem na legenda
-    for _, nome, cor, linha in estilos:
+    faixa = float(d["margem_erro"].median())
+    fig.add_hrect(y0=-faixa, y1=faixa, fillcolor="rgba(245, 240, 232, 0.06)", line_width=0, layer="below")
+    fig.add_hline(y=0, line={"color": COR_REGUA, "width": 1})
+    for chave, nome, cor in estilos:
+        m = classes == chave
+        sub = d[m]
         fig.add_trace(
-            go.Bar(
-                y=[tabela["mes_nome"].iloc[0]],
-                x=[None],
+            go.Scatter(
+                x=sub["data"],
+                y=dif[m],
                 name=nome,
-                orientation="h",
-                marker={"color": cor, "line": {"color": linha, "width": 1.2}},
-                hoverinfo="skip",
-            )
-        )
-    resumo = [
-        f"{nomes[0]}: {r.lula} · Empate técnico: {r.empate} · {nomes[1]}: {r.flavio}" for r in tabela.itertuples()
-    ]
-    cores: list[list[str]] = []
-    linhas: list[list[str]] = []
-    for r in tabela.itertuples():  # cor da k-ésima caixinha de cada linha: Lula, depois empate, depois Flávio
-        fila = [
-            (cor, linha)
-            for q, (_, _, cor, linha) in zip((r.lula, r.empate, r.flavio), estilos, strict=True)
-            for _ in range(q)
-        ]
-        cores.append([c for c, _ in fila])
-        linhas.append([ln for _, ln in fila])
-    for k in range(int(tabela["total"].max())):
-        existe = [k < len(c) for c in cores]
-        fig.add_trace(
-            go.Bar(
-                y=tabela["mes_nome"],
-                x=[1 if e else None for e in existe],
-                orientation="h",
-                showlegend=False,
-                marker={
-                    "color": [c[k] if e else "rgba(0,0,0,0)" for c, e in zip(cores, existe, strict=True)],
-                    "line": {
-                        "color": [ln[k] if e else "rgba(0,0,0,0)" for ln, e in zip(linhas, existe, strict=True)],
-                        "width": 1,
-                    },
-                },
-                customdata=resumo,
-                hovertemplate="%{y}<br>%{customdata}<extra></extra>",
+                mode="markers",
+                marker={"size": 9, "color": cor, "line": {"color": COR_FUNDO_PONTO, "width": 1}},
+                error_y={"type": "data", "array": sub["margem_erro"], "thickness": 1, "width": 0, "color": cor},
+                customdata=list(zip(sub["instituto"], sub[col_l], sub[col_f], sub["margem_erro"], strict=True)),
+                hovertemplate=(
+                    "%{customdata[0]} · %{x|%d/%m}<br>"
+                    f"{nomes[2]} %{{customdata[1]:.1f}}% × {nomes[3]} %{{customdata[2]:.1f}}%<br>"
+                    "Diferença %{y:+.1f} p.p. · margem ±%{customdata[3]:g} p.p.<extra></extra>"
+                ),
             )
         )
     fig.update_layout(
         **_layout(
-            PLACAR_ALTURA_BASE + PLACAR_ALTURA_LINHA * len(tabela),
-            barmode="stack",
-            bargap=0.3,
+            360,
             showlegend=True,
             legend={
                 "orientation": "h",
                 "y": 1.0,
                 "yanchor": "bottom",
                 "x": 0,
-                "font": {"size": 11},
-                "itemsizing": "constant",
+                "font": {"family": FONTE_ROTULO, "size": 12},
+                "itemclick": False,  # legenda estática: clicar nela não esconde nenhuma série
+                "itemdoubleclick": False,
             },
-            margin={"l": 118, "r": 20, "t": 40, "b": 30},
+            margin={"l": 52, "r": 20, "t": 40, "b": 40},
+            hovermode="closest",
         )
     )
-    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 12}, automargin=True)
-    fig.update_xaxes(
-        showgrid=True, gridcolor="rgba(148, 163, 184, 0.14)", zeroline=False, dtick=10, ticks="", tickfont={"size": 11}
+    fig.update_xaxes(showgrid=False, tickformat="%d/%m", ticks="", tickfont={"size": 13})
+    fig.update_yaxes(
+        showgrid=True,
+        gridcolor=COR_GRADE,
+        zeroline=False,
+        ticksuffix=" p.p.",
+        tickfont={"size": 13},
+        title={"text": f"{nomes[2]} − {nomes[3]}", "font": {"size": 11}},
     )
-    return fig
+    return travar_zoom(fig)
 
 
 # ---------------------------------------------------------------------------
 # Erro das últimas pesquisas em relação ao resultado oficial
 # ---------------------------------------------------------------------------
+def _rotulo_sentido(texto: str, cor: str, x: float, ancora: str) -> dict[str, Any]:
+    """Legenda em destaque (negrito, colorida, em caixa) do que cada lado do gráfico de erro significa."""
+    return {
+        "text": f"<b>{texto}</b>",
+        "x": x,
+        "xref": "paper",
+        "y": 1.0,
+        "yref": "paper",
+        "xanchor": ancora,
+        "yanchor": "bottom",
+        "yshift": 26,
+        "align": ancora,
+        "showarrow": False,
+        "font": {"family": FONTE, "size": 15, "color": cor},
+        "bgcolor": HOVER_FUNDO,
+        "bordercolor": cor,
+        "borderwidth": 1,
+        "borderpad": 5,
+    }
+
+
 def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
     """Barras horizontais: erro (em pontos) na parcela de Lula nos votos válidos, por instituto."""
     r = RESULTADO_FINAL
@@ -423,10 +453,10 @@ def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
             y=erros["instituto"],
             x=erros["erro"],
             orientation="h",
-            marker={"color": cores, "line": {"color": COR_PLACAR_LULA_LINHA, "width": 1}},
+            marker={"color": cores, "line": {"color": COR_BORDA_BARRA, "width": 1}},
             text=[f"{e:+.1f}" for e in erros["erro"]],
             textposition="outside",
-            textfont={"size": 11},
+            textfont={"size": 13},
             cliponaxis=False,
             customdata=detalhes,
             hovertemplate="%{customdata}<extra></extra>",
@@ -434,13 +464,13 @@ def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
     )
     limite = max(1.0, float(erros["erro"].abs().max())) + 1.2
     fig.add_vline(x=0, line={"color": COR_REGUA, "width": 1.5})
-    fig.add_vline(x=media, line={"color": COR_GUIA_ESCURO, "width": 1, "dash": "dot"})
+    fig.add_vline(x=media, line={"color": COR_MEDIA, "width": 1.2, "dash": "dot"})
     fig.update_layout(
         **_layout(
             96 + 27 * len(erros),
             bargap=0.35,
             showlegend=False,
-            margin={"l": 140, "r": 40, "t": 56, "b": 44},
+            margin={"l": 140, "r": 40, "t": 96, "b": 44},
             annotations=[
                 {
                     "text": f"média {media:+.1f}",
@@ -449,42 +479,25 @@ def grafico_erro_pesquisas(erros: pd.DataFrame, media: float) -> go.Figure:
                     "y": 1.0,
                     "yref": "paper",
                     "yanchor": "bottom",
+                    "yshift": 4,
                     "showarrow": False,
                     "font": {"size": 11},
                 },
-                {
-                    "text": "◀ deu menos votos a Lula que as urnas",
-                    "x": 0,
-                    "xref": "paper",
-                    "y": 1.12,
-                    "yref": "paper",
-                    "xanchor": "left",
-                    "showarrow": False,
-                    "font": {"size": 11},
-                },
-                {
-                    "text": "deu mais votos a Lula que as urnas ▶",
-                    "x": 1,
-                    "xref": "paper",
-                    "y": 1.12,
-                    "yref": "paper",
-                    "xanchor": "right",
-                    "showarrow": False,
-                    "font": {"size": 11},
-                },
+                _rotulo_sentido("◀ Deu menos votos<br>a Lula que as urnas", COR_FLAVIO, 0, "left"),
+                _rotulo_sentido("Deu mais votos ▶<br>a Lula que as urnas", COR_LULA, 1, "right"),
             ],
         )
     )
-    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 12}, automargin=True)
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 14}, automargin=True)
     fig.update_xaxes(
         range=[-limite, limite],
         zeroline=False,
         showgrid=True,
         gridcolor="rgba(148, 163, 184, 0.14)",
         ticksuffix=" p.p.",
-        tickfont={"size": 11},
+        tickfont={"size": 13},
     )
-    return fig
+    return travar_zoom(fig)
 
 
 # ---------------------------------------------------------------------------

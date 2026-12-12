@@ -29,7 +29,7 @@ pesquisas = "pesquisas_eleitorais.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pesquisas_eleitorais = ["templates/*"]
+pesquisas_eleitorais = ["templates/*", "templates/fontes/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

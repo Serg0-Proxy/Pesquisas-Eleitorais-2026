@@ -16,6 +16,8 @@ from jinja2 import Environment, PackageLoader, select_autoescape
 from .analises import (
     INCLUSOES,
     PESOS,
+    PESOS_INFO,
+    figuras_por_periodo,
     grafico_calor,
     grafico_mudanca,
     mudanca,
@@ -27,20 +29,23 @@ from .cartoes import kpis_erro
 from .charts import (
     grafico_erro_pesquisas,
     grafico_intencao_mensal,
-    grafico_placar,
+    grafico_placar_pontos,
     grafico_rejeicao_mensal,
     lista_institutos,
 )
 from .config import (
     CSV_PADRAO,
+    PAGINA_URL,
     PERIODO_EXIBIDO,
     PERIODOS_GERAIS_NOME,
     REPO_URL_PADRAO,
     RESULTADO_FINAL,
     SAIDA_PADRAO,
+    comparecimento,
 )
 from .data import carregar
 from .filtros import construir_filtros, para_json_seguro
+from .historico import dados_historico
 from .metrics import (
     classificar,
     erro_ultimas_pesquisas,
@@ -48,7 +53,7 @@ from .metrics import (
     resumo_erro,
 )
 
-CONFIG_ESTATICO = {"displayModeBar": False, "responsive": True}
+CONFIG_ESTATICO = {"displayModeBar": False, "responsive": True, "scrollZoom": False, "doubleClick": False}
 BADGES = {
     "lula": {"classe": "badge-lula", "texto": "Lula"},
     "flavio": {"classe": "badge-flavio", "texto": "Flávio"},
@@ -66,6 +71,26 @@ def _num(v: float | None) -> str | None:
 
 def _figura_html(fig: go.Figure, div_id: str, config: dict[str, Any]) -> str:
     return fig.to_html(full_html=False, include_plotlyjs=False, div_id=div_id, config=config)
+
+
+FONTES = (  # (família, peso, estilo, arquivo): Oswald nos rótulos e EB Garamond no texto, embutidas no HTML
+    *(("Oswald", p, "normal", f"oswald-latin-{p}-normal.woff2") for p in (400, 500, 600, 700)),
+    *(("EB Garamond", p, "normal", f"eb-garamond-latin-{p}-normal.woff2") for p in (400, 500, 600, 700)),
+    ("EB Garamond", 400, "italic", "eb-garamond-latin-400-italic.woff2"),
+)
+
+
+def _css_fontes() -> str:
+    """@font-face das fontes (subconjunto latino, woff2) em base64: o HTML segue funcionando sem internet."""
+    pasta = Path(__file__).parent / "templates" / "fontes"
+    regras = []
+    for familia, peso, estilo, arquivo in FONTES:
+        dados = base64.b64encode((pasta / arquivo).read_bytes()).decode("ascii")
+        regras.append(
+            f"@font-face {{ font-family: '{familia}'; font-weight: {peso}; font-style: {estilo}; font-display: swap; "
+            f"src: url(data:font/woff2;base64,{dados}) format('woff2'); }}"
+        )
+    return "\n".join(regras)
 
 
 def _tag_plotly(offline: bool) -> str:
@@ -86,6 +111,7 @@ def _dados_js(df: pd.DataFrame, med_geral: pd.DataFrame, erros: pd.DataFrame) ->
             "simulador": simulador(df, list(med_geral["mes"])),
             "inclusoes": INCLUSOES,
             "pesos": PESOS,
+            "analises": figuras_por_periodo(df),
             "ranking": ranking(df),
             "erro": [
                 {
@@ -162,20 +188,31 @@ def _tabelas(df: pd.DataFrame, med: pd.DataFrame) -> list[dict[str, Any]]:
 def _data_uri_csv(texto: str) -> str:
     """CSV embutido no próprio HTML (data URI): o botão baixa o arquivo direto, mesmo com o
     HTML aberto sozinho do computador, sem depender da pasta data/ ao lado dele."""
-    return "data:text/csv;charset=utf-8;base64," + base64.b64encode(texto.encode("utf-8")).decode("ascii")
+    # BOM no início: o Excel reconhece o UTF-8 (acentos); o pandas o ignora ao ler
+    return "data:text/csv;charset=utf-8;base64," + base64.b64encode(texto.encode("utf-8-sig")).decode("ascii")
 
 
 # ---------------------------------------------------------------------------
 # Construção
 # ---------------------------------------------------------------------------
+def _pasta_historico(csv: Path, pasta: str | Path | None) -> Path:
+    if pasta is not None:
+        return Path(pasta)
+    return csv.parent if (csv.parent / "historico_eleicoes.csv").exists() else CSV_PADRAO.parent
+
+
 def construir_site(
     csv: str | Path = CSV_PADRAO,
     saida: str | Path = SAIDA_PADRAO,
     *,
     offline: bool = False,
     repo_url: str = REPO_URL_PADRAO,
+    pasta_historico: str | Path | None = None,
 ) -> Path:
-    """Lê e valida o CSV, calcula tudo em Python e grava `<saida>/index.html`."""
+    """Lê e valida o CSV, calcula tudo em Python e grava `<saida>/index.html`.
+
+    O histórico dos 2ºs turnos é lido de `pasta_historico`; sem ela, usa a pasta do CSV se tiver os arquivos
+    e, senão, a pasta de dados do projeto."""
     csv, saida = Path(csv), Path(saida)
     df = carregar(csv)  # lança DadosInvalidos se houver problema
     med_geral = medias_periodos(df)  # KPIs, gráficos e tabelas: outubro em quatro semanas (Out 1 a Out 4)
@@ -184,9 +221,13 @@ def construir_site(
     resumo = resumo_erro(erros)
     ultima = df.iloc[-1]
 
+    historico = dados_historico(_pasta_historico(csv, pasta_historico), erros)
     contexto = {
         "plotly_js": _tag_plotly(offline),
+        "fontes_css": _css_fontes(),
         "repo_url": repo_url,
+        "pagina_url": PAGINA_URL,
+        "comparecimento": f"{comparecimento():,}".replace(",", "."),
         "periodo": PERIODO_EXIBIDO,
         "n_pesquisas": len(df),
         "n_institutos": df["instituto"].nunique(),
@@ -194,17 +235,25 @@ def construir_site(
         "gerado_em": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "fig_intencao": _figura_html(grafico_intencao_mensal(med_geral), "graf-intencao", CONFIG_ESTATICO),
         "fig_rejeicao": _figura_html(grafico_rejeicao_mensal(med_geral), "graf-rejeicao", CONFIG_ESTATICO),
-        "fig_placar_intencao": _figura_html(grafico_placar(df, "intencao"), "graf-placar-intencao", CONFIG_ESTATICO),
-        "fig_placar_rejeicao": _figura_html(grafico_placar(df, "rejeicao"), "graf-placar-rejeicao", CONFIG_ESTATICO),
+        "fig_placar_intencao": _figura_html(
+            grafico_placar_pontos(df, "intencao"), "graf-placar-intencao", CONFIG_ESTATICO
+        ),
+        "fig_placar_rejeicao": _figura_html(
+            grafico_placar_pontos(df, "rejeicao"), "graf-placar-rejeicao", CONFIG_ESTATICO
+        ),
         "filtros_json": para_json_seguro(_dados_js(df, med_geral, erros)),
         "fig_calor": _figura_html(grafico_calor(tabela_calor(df)), "graf-calor", CONFIG_ESTATICO),
-        "fig_mudanca": _figura_html(grafico_mudanca(mudanca(df)), "graf-mudanca", CONFIG_ESTATICO),
-        "mudanca_de": PERIODOS_GERAIS_NOME["Dom1"],
+        "fig_mudanca": _figura_html(grafico_mudanca(mudanca(df, "Set", "Dom4")), "graf-mudanca", CONFIG_ESTATICO),
+        "mudanca_de": PERIODOS_GERAIS_NOME["Set"],
         "mudanca_ate": PERIODOS_GERAIS_NOME["Dom4"],
+        "pesos_info": [(PESOS[k], PESOS_INFO[k]) for k in PESOS],
         "fig_erro": _figura_html(grafico_erro_pesquisas(erros, resumo["media"]), "graf-erro", CONFIG_ESTATICO),
         "erro_kpis": kpis_erro(resumo),
         "resultado": {"lula": f"{RESULTADO_FINAL['lula']:.2f}", "flavio": f"{RESULTADO_FINAL['flavio']:.2f}"},
         "tabelas": _tabelas(df, med_geral),
+        "historico_cartoes": historico["cartoes"],
+        "fig_historico": _figura_html(historico["figura"], "graf-historico", CONFIG_ESTATICO),
+        "historico_resumo": historico["resumo"].to_dict("records"),
     }
 
     env = Environment(

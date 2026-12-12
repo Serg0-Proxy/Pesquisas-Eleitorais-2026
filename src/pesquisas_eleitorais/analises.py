@@ -5,19 +5,29 @@ Tudo é calculado aqui, em Python; o navegador só exibe o que sai pronto deste 
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pandas as pd
 import plotly.graph_objects as go
 
-from .charts import (
+from .charts import _layout, travar_zoom
+from .config import (
+    COR_BORDA_BARRA,
+    COR_CALOR_MEIO,
     COR_FLAVIO,
     COR_GRADE,
     COR_LULA,
-    _layout,
+    COR_REGUA,
+    DATA_1_TURNO,
+    FONTE,
+    HOVER_TEXTO,
+    PERIODOS_GERAIS,
+    PERIODOS_GERAIS_NOME,
+    RESULTADO_FINAL,
+    resultado_totais,
 )
-from .config import DATA_1_TURNO, PERIODOS_GERAIS_NOME, RESULTADO_FINAL
-from .metrics import _ultima_pesquisa_por_instituto, media_meio_para_cima, placar_periodos
+from .metrics import _ultima_pesquisa_por_instituto, media_meio_para_cima, placar_periodos, totais_periodo
 
 # ---------------------------------------------------------------------------
 # Votos válidos
@@ -50,6 +60,13 @@ PESOS = {
     "raiz": "Peso por √n (1 ÷ margem de erro)",
     "n": "Peso por n (1 ÷ margem de erro²)",
 }
+PESOS_INFO = {
+    "simples": "Todos os institutos contam igual, seja qual for o tamanho da amostra.",
+    "raiz": "Quem tem margem de erro menor (amostra maior) pesa mais. Peso = 1 ÷ margem de erro, "
+    "proporcional a √n (n = tamanho da amostra).",
+    "n": "Efeito mais forte do tamanho da amostra. Peso = 1 ÷ margem de erro², proporcional a n: uma pesquisa "
+    "com margem de 1 p.p. pesa 4 vezes uma de 2 p.p.",
+}
 MARGEM_AMOSTRA_GRANDE = 2.0
 
 
@@ -70,7 +87,7 @@ def _cenario(g: pd.DataFrame, inclusao: str, peso: str) -> dict[str, Any] | None
     return {
         "inclusao": inclusao,
         "peso": peso,
-        "n": int(len(ultimas)),
+        "n": len(ultimas),
         **med,
         "validos_lula": _arredonda(v_l),
         "validos_flavio": _arredonda(100 - v_l),
@@ -94,12 +111,12 @@ def simulador(df: pd.DataFrame, periodos: list[str]) -> dict[str, list[dict[str,
 PERIODOS_CALOR = ("Set", "Dom1", "Dom2", "Dom3", "Dom4")
 
 
-def tabela_calor(df: pd.DataFrame) -> pd.DataFrame:
+def tabela_calor(df: pd.DataFrame, periodos: tuple[str, ...] = PERIODOS_CALOR) -> pd.DataFrame:
     """Diferença Flávio − Lula (pontos, em votos válidos) da última pesquisa de cada instituto por período."""
-    d = com_intencao(df[df["periodo"].isin(PERIODOS_CALOR)])
+    d = com_intencao(df[df["periodo"].isin(periodos)])
     ult = d.sort_values(["data", "ord"]).groupby(["instituto", "periodo"]).tail(1).copy()
     ult["dif"] = ult["flavio"] / (ult["lula"] + ult["flavio"]) * 200 - 100
-    p = ult.pivot(index="instituto", columns="periodo", values="dif").reindex(columns=list(PERIODOS_CALOR))
+    p = ult.pivot(index="instituto", columns="periodo", values="dif").reindex(columns=list(periodos))
     ordem = p.apply(lambda linha: linha.dropna().iloc[-1], axis=1).sort_values()
     return p.loc[ordem.index]
 
@@ -115,10 +132,10 @@ def grafico_calor(tabela: pd.DataFrame) -> go.Figure:
             y=list(tabela.index),
             zmin=-limite,
             zmax=limite,
-            colorscale=[[0, "#c52828"], [0.5, "#1c2430"], [1, "#2b64e6"]],
+            colorscale=[[0, COR_LULA], [0.5, COR_CALOR_MEIO], [1, COR_FLAVIO]],
             text=textos,
             texttemplate="%{text}",
-            textfont={"size": 11, "color": "#f1f5f9"},
+            textfont={"family": FONTE, "size": 13, "color": HOVER_TEXTO},
             xgap=3,
             ygap=3,
             hoverongaps=False,
@@ -127,9 +144,9 @@ def grafico_calor(tabela: pd.DataFrame) -> go.Figure:
         )
     )
     fig.update_layout(**_layout(70 + 30 * len(tabela), margin={"l": 140, "r": 20, "t": 20, "b": 60}))
-    fig.update_xaxes(side="bottom", showgrid=False, ticks="", tickfont={"size": 11})
-    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 12}, automargin=True)
-    return fig
+    fig.update_xaxes(side="bottom", showgrid=False, ticks="", tickfont={"size": 13})
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 14}, automargin=True)
+    return travar_zoom(fig)
 
 
 # ---------------------------------------------------------------------------
@@ -161,20 +178,54 @@ def grafico_mudanca(m: pd.DataFrame) -> go.Figure:
             y=list(m.index),
             x=m["variacao"],
             orientation="h",
-            marker={"color": cores, "line": {"color": "rgba(255,255,255,0.34)", "width": 1}},
+            marker={"color": cores, "line": {"color": COR_BORDA_BARRA, "width": 1}},
             text=[f"{v:+.1f}" for v in m["variacao"]],
             textposition="outside",
+            textfont={"size": 13},
             cliponaxis=False,
             customdata=detalhes,
             hovertemplate="%{customdata}<extra></extra>",
         )
     )
     limite = float(max(1.0, m["variacao"].abs().max())) + 1.2
-    fig.add_vline(x=0, line={"color": "rgba(148,163,184,0.45)", "width": 1.5})
+    fig.add_vline(x=0, line={"color": COR_REGUA, "width": 1.5})
     fig.update_layout(**_layout(90 + 27 * len(m), bargap=0.35, margin={"l": 140, "r": 40, "t": 24, "b": 44}))
-    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 12}, automargin=True)
+    fig.update_yaxes(autorange="reversed", showgrid=False, ticks="", tickfont={"size": 14}, automargin=True)
     fig.update_xaxes(range=[-limite, limite], zeroline=False, gridcolor=COR_GRADE, ticksuffix=" p.p.")
-    return fig
+    return travar_zoom(fig)
+
+
+# ---------------------------------------------------------------------------
+# Escolha de períodos (mapa de calor e "quem mais mudou")
+# ---------------------------------------------------------------------------
+def periodos_com_intencao(df: pd.DataFrame) -> list[str]:
+    """Períodos (em ordem) que têm ao menos uma pesquisa com intenção de voto."""
+    d = com_intencao(df)
+    return sorted(d["periodo"].unique(), key=PERIODOS_GERAIS.index)
+
+
+def pares_de_periodos(periodos: list[str]) -> list[tuple[str, str]]:
+    """Todos os pares (início, fim) com o início estritamente antes do fim."""
+    return [(a, b) for i, a in enumerate(periodos) for b in periodos[i + 1 :]]
+
+
+def _json(fig: go.Figure | None) -> dict[str, Any] | None:
+    return None if fig is None else json.loads(fig.to_json())
+
+
+def figuras_por_periodo(df: pd.DataFrame) -> dict[str, Any]:
+    """Mapa de calor e "quem mais mudou" de cada par de períodos, já desenhados (chave "inicio|fim").
+
+    O período inicial é sempre anterior ao final. Sem nenhum instituto em comum (mudança) a figura é None.
+    """
+    periodos = periodos_com_intencao(df)
+    calor, muda = {}, {}
+    for a, b in pares_de_periodos(periodos):
+        faixa = tuple(periodos[periodos.index(a) : periodos.index(b) + 1])
+        calor[f"{a}|{b}"] = _json(grafico_calor(tabela_calor(df, faixa)))
+        m = mudanca(df, a, b)
+        muda[f"{a}|{b}"] = None if m.empty else _json(grafico_mudanca(m))
+    return {"periodos": periodos, "calor": calor, "mudanca": muda}
 
 
 # ---------------------------------------------------------------------------
@@ -205,22 +256,78 @@ def _recorte(med: pd.DataFrame, ate: str, ordem: list[str]) -> pd.DataFrame:
     return med[[ordem.index(c) <= ordem.index(ate) for c in med["mes"]]].reset_index(drop=True)
 
 
-def cartao_principal(med: pd.DataFrame, ate: str, ordem: list[str], unico: bool) -> dict[str, Any] | None:
-    """Parcela de cada candidato nos votos válidos no último período com intenção, até `ate`."""
+def _variacao(atual: float | None, anterior: float | None) -> float | None:
+    """Diferença em p.p. (uma casa) entre dois valores, ou None quando falta algum."""
+    if atual is None or anterior is None or pd.isna(atual) or pd.isna(anterior):
+        return None
+    return round(float(atual) - float(anterior), 1)
+
+
+def _aviso_totais_cartao(t: dict[str, Any], unico: bool) -> str | None:
+    """Texto do triângulo laranja: quando alguma pesquisa não traz votos além dos válidos."""
+    if t["n"] == t["n_total"]:
+        return None
+    if unico or t["n"] == 0:
+        return (
+            "Esta pesquisa não traz votos além dos válidos."
+            if unico
+            else "Nenhum instituto deste período divulgou votos além dos válidos."
+        )
+    fora = t["n_total"] - t["n"]
+    return (
+        f"{fora} de {t['n_total']} institutos divulgaram só votos válidos e ficaram fora da média dos votos totais."
+        if fora > 1
+        else f"1 de {t['n_total']} institutos divulgou só votos válidos e ficou fora da média dos votos totais."
+    )
+
+
+def cartao_principal(
+    med: pd.DataFrame, ate: str, ordem: list[str], unico: bool, d: pd.DataFrame
+) -> dict[str, Any] | None:
+    """Cartão principal: votos válidos e votos totais no último período com intenção, até `ate`.
+
+    Cada candidato traz a variação (p.p.) em relação ao período anterior com dado. Os totais usam só os
+    institutos que divulgaram nulo/branco/NS; se nenhum divulgou, os totais repetem os válidos (`iguais`).
+    """
     r = _recorte(med, ate, ordem)
     r = r[r["lula"].notna()]
     if r.empty:
         return None
     u = r.iloc[-1]
-    v_l = validos_lula(u["lula"], u["flavio"])
+    a = r.iloc[-2] if len(r) > 1 else None
+    v_l = _arredonda(validos_lula(u["lula"], u["flavio"]))
+    v_l_ant = None if a is None else _arredonda(validos_lula(a["lula"], a["flavio"]))
+    tu = totais_periodo(d, u["mes"])
+    ta = None if a is None else totais_periodo(d, a["mes"])
+    iguais = tu["n"] == 0
+    origem_validos = "pesquisa mais recente do instituto" if unico else f"média de {int(u['n_intencao'])} institutos"
+    if iguais:
+        totais = {"lula": v_l, "flavio": _arredonda(100 - v_l), "nulo": None}
+        var_t = (_variacao(v_l, v_l_ant), _variacao(100 - v_l, None if v_l_ant is None else 100 - v_l_ant))
+        origem_totais = origem_validos
+    else:
+        totais = {"lula": tu["lula"], "flavio": tu["flavio"], "nulo": tu["nulo"]}
+        pode = ta is not None and ta["n"] > 0
+        var_t = (
+            _variacao(tu["lula"], ta["lula"] if pode else None),
+            _variacao(tu["flavio"], ta["flavio"] if pode else None),
+        )
+        origem_totais = "pesquisa mais recente do instituto" if unico else f"média de {tu['n']} institutos"
     return {
         "titulo": f"{u['mes_nome']}",
-        "origem": "pesquisa mais recente do instituto" if unico else f"média de {int(u['n_intencao'])} institutos",
-        "validos_lula": _arredonda(v_l),
-        "validos_flavio": _arredonda(100 - v_l),
+        "validos": {
+            "lula": v_l,
+            "flavio": _arredonda(100 - v_l),
+            "var_lula": _variacao(v_l, v_l_ant),
+            "var_flavio": _variacao(100 - v_l, None if v_l_ant is None else 100 - v_l_ant),
+            "origem": origem_validos,
+        },
+        "totais": totais | {"var_lula": var_t[0], "var_flavio": var_t[1], "origem": origem_totais},
+        "aviso": _aviso_totais_cartao(tu, unico),
+        "iguais": iguais,
         "oficial_lula": RESULTADO_FINAL["lula"],
         "oficial_flavio": RESULTADO_FINAL["flavio"],
-        "diferenca": _arredonda(v_l - RESULTADO_FINAL["lula"]),
+        "oficial_totais": resultado_totais(),
     }
 
 
@@ -231,7 +338,7 @@ def _fmt(v: float) -> str:
 def destaques(
     d: pd.DataFrame, med: pd.DataFrame, med_geral: pd.DataFrame, ate: str, ordem: list[str], instituto: str | None
 ) -> list[dict[str, str]]:
-    """Frases-resumo do período (até `ate`), no estilo "desafios respondidos" do vídeo."""
+    """Frases-resumo do período (até `ate`), em texto corrido."""
     r = _recorte(med, ate, ordem)
     com_voto = r[r["lula"].notna()]
     if com_voto.empty:
@@ -252,29 +359,6 @@ def destaques(
                 f"{pl['empate']} em empate técnico, de {pl['total']} pesquisas (fora da margem de erro).",
             }
         )
-        oficial = (
-            f" O resultado oficial foi Lula {_fmt(RESULTADO_FINAL['lula'])}% × "
-            f"Flávio {_fmt(RESULTADO_FINAL['flavio'])}%."
-            if p.startswith("Dom")
-            else ""
-        )
-        itens.append(
-            {
-                "titulo": "Votos válidos",
-                "texto": f"Média de {int(u['n_intencao'])} institutos: Lula {_fmt(_arredonda(v_l))}% × "
-                f"Flávio {_fmt(_arredonda(100 - v_l))}%.{oficial}",
-            }
-        )
-        ant = com_voto.iloc[:-1]
-        if not ant.empty:
-            a = ant.iloc[-1]
-            itens.append(
-                {
-                    "titulo": "Variação",
-                    "texto": f"Desde {a['mes_nome']}, Lula {u['lula'] - a['lula']:+.1f} p.p. e "
-                    f"Flávio {u['flavio'] - a['flavio']:+.1f} p.p. (média dos institutos de cada período).",
-                }
-            )
         rej = r[r["rej_lula"].notna()]
         if not rej.empty:
             x = rej.iloc[-1]

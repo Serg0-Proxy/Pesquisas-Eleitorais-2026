@@ -119,3 +119,66 @@ def test_pacote_ignora_arquivos_de_trabalho(tmp_path: Path) -> None:
         arq.write_text("x", encoding="utf-8")
     nomes = {p.relative_to(tmp_path).as_posix() for p in _arquivos_do_pacote(tmp_path)}
     assert nomes == {"src/a.py", "data/p.csv"}
+
+
+def test_pacote_exclui_a_pasta_de_saida(tmp_path: Path) -> None:
+    for caminho in ("src/a.py", "entrega/pesquisas.zip", "saida_x/dashboard.html"):
+        arq = tmp_path / caminho
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text("x", encoding="utf-8")
+    nomes = {p.relative_to(tmp_path).as_posix() for p in _arquivos_do_pacote(tmp_path, excluir=tmp_path / "saida_x")}
+    assert nomes == {"src/a.py"}
+
+
+def test_empacotar_com_saida_dentro_do_projeto_termina_e_nao_se_inclui(
+    csv_exemplo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import zipfile
+
+    from pesquisas_eleitorais import ferramentas
+
+    def site_falso(csv: Path, saida: Path, **_: object) -> Path:
+        saida.mkdir(parents=True, exist_ok=True)
+        (saida / "index.html").write_text("<html></html>", encoding="utf-8")
+        return saida / "index.html"
+
+    monkeypatch.setattr(ferramentas, "construir_site", site_falso)
+    raiz = tmp_path / "projeto"
+    (raiz / "data").mkdir(parents=True)
+    (raiz / "data" / "pesquisas.csv").write_bytes(csv_exemplo.read_bytes())
+    (raiz / "README.md").write_text("x", encoding="utf-8")
+    saida = raiz / "entrega"
+    for _ in range(2):  # a 2ª rodada não pode levar a 1ª para dentro do zip
+        arquivos = ferramentas.empacotar(raiz / "data" / "pesquisas.csv", raiz, saida)
+    assert {a.name for a in arquivos} == {
+        "pesquisas.csv",
+        "dashboard-python.html",
+        "pesquisas-eleitorais-2026-python.zip",
+    }
+    with zipfile.ZipFile(saida / "pesquisas-eleitorais-2026-python.zip") as z:
+        nomes = z.namelist()
+    assert sorted(nomes) == ["projeto/README.md", "projeto/data/pesquisas.csv"]
+    assert not list(saida.glob("*.tmp"))
+
+
+def test_conferir_recusa_fonte_sem_as_colunas_esperadas(df_exemplo: pd.DataFrame) -> None:
+    with pytest.raises(DadosInvalidos) as erro:
+        conferir(df_exemplo, pd.DataFrame({"a": [1], "b": [2]}))
+    assert "faltam" in erro.value.erros[0]
+
+
+def test_auditar_oculta_achados_ja_confirmados(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pesquisas_eleitorais import ferramentas
+
+    df = _df(
+        [
+            ("2026-08-01", "VOX", 40, 44),
+            ("2026-08-15", "VOX", 47, 40),
+            ("2026-09-01", "VOX", 41, 45),
+        ]
+    )
+    assert any(a.texto.startswith("15/08 VOX") for a in auditar(df))
+    monkeypatch.setattr(ferramentas, "AUDITORIA_CONFIRMADA", {("2026-08-15", "VOX", "possível inversão"): "ok"})
+    achados = auditar(df)
+    assert not any(a.texto.startswith("15/08 VOX") for a in achados)
+    assert any(a.texto.startswith("01/08 VOX") for a in achados)  # só o confirmado some

@@ -13,5 +13,9 @@ node_modules/
 # Site gerado (o deploy.yml cria e publica sozinho)
 site/
 
+# Arquivos de entrega gerados por `pesquisas empacotar`
+entrega/
+
 .DS_Store
 Thumbs.db
+.coverage

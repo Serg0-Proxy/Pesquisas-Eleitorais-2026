@@ -5,12 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pesquisas eleitorais 2026 — 2º turno</title>
 <meta name="description" content="Dashboard de pesquisas eleitorais do 2º turno de 2026 (Lula × Flávio Bolsonaro), gerado em Python com pandas e Plotly.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Pesquisas eleitorais 2026 — 2º turno">
+<meta property="og:description" content="{{ n_pesquisas }} pesquisas de {{ n_institutos }} institutos, Lula × Flávio Bolsonaro, comparadas com o resultado oficial do TSE.">
+<meta property="og:url" content="{{ pagina_url }}">
+<meta name="theme-color" content="#141312">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23141312'/%3E%3Crect x='6' y='15' width='6' height='11' rx='1.5' fill='%23c8453a'/%3E%3Crect x='13' y='8' width='6' height='18' rx='1.5' fill='%23c9a45c'/%3E%3Crect x='20' y='12' width='6' height='14' rx='1.5' fill='%234a78b8'/%3E%3C/svg%3E">
 <style>
+{{ fontes_css|safe }}
 {% include "estilo.css" %}
 </style>
 {{ plotly_js|safe }}
 </head>
 <body>
+<noscript><p class="aviso-noscript">Este painel precisa de JavaScript para exibir os gráficos. Os dados estão no arquivo pesquisas.csv.</p></noscript>
 
 {% macro cartoes(lista, sm=False) %}
 <div class="kpis{{ ' sm' if sm else '' }}">
@@ -24,37 +33,29 @@
 </div>
 {% endmacro %}
 
-{% macro barra_filtros() %}
+{% macro barra_filtros(com_instituto=true) %}
 <div class="filtros-bloco">
   <div class="filtros">
     <label class="filtro"><span>De</span><select class="select f-de" aria-label="Período inicial"></select></label>
     <label class="filtro"><span>Até</span><select class="select f-ate" aria-label="Período final"></select></label>
-    <label class="filtro filtro-inst"><span>Instituto</span><select class="select f-inst" aria-label="Instituto"></select></label>
+    {% if com_instituto %}<label class="filtro filtro-inst"><span>Instituto</span><select class="select f-inst" aria-label="Instituto"></select></label>{% endif %}
     <button class="btn f-limpar" type="button">Limpar</button>
   </div>
-  <div class="chips-ativos" aria-live="polite"></div>
+  <div class="chips-ativos" aria-live="polite"{% if not com_instituto %} data-sem-inst{% endif %}></div>
 </div>
 {% endmacro %}
 
-<aside class="rail" aria-label="Menu principal">
-  <div class="rail-logo">
-    <svg viewBox="0 0 32 32" aria-hidden="true">
-      <defs><clipPath id="lgClip"><rect width="32" height="32" rx="10"/></clipPath></defs>
-      <g clip-path="url(#lgClip)"><rect width="32" height="32" style="fill:var(--flavio)"/><path d="M0 0h32L0 32z" style="fill:var(--lula)"/></g>
-      <path d="M8.5 21.5l5-5.5 3.2 3.2 6-7.2" stroke="#fff" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  </div>
-  <nav class="rail-nav">
-    <button class="rail-btn active" data-page="visao" data-rotulo="Visão geral" aria-label="Visão geral"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></button>
-    <button class="rail-btn" data-page="placar" data-rotulo="Placar" aria-label="Placar"><svg viewBox="0 0 24 24"><path d="M5 21V10M12 21V4M19 21v-7"/></svg></button>
-    <button class="rail-btn" data-page="analises" data-rotulo="Análises" aria-label="Análises"><svg viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/></svg></button>
-    <button class="rail-btn" data-page="erro" data-rotulo="Erro das pesquisas" aria-label="Erro das pesquisas"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg></button>
-    <button class="rail-btn" data-page="tabela" data-rotulo="Tabela completa" aria-label="Tabela completa"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 10h18M9 4v16"/></svg></button>
+<header class="topo">
+  <span class="marca">Pesquisas 2026</span>
+  <nav class="nav" aria-label="Menu principal">
+    <button class="nav-link active" data-page="visao" type="button">Visão geral</button>
+    <button class="nav-link" data-page="placar" type="button">Placar</button>
+    <button class="nav-link" data-page="analises" type="button">Análises</button>
+    <button class="nav-link" data-page="erro" type="button">Erro das pesquisas</button>
+    <button class="nav-link" data-page="tabela" type="button">Tabela completa</button>
+    <a class="nav-link" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
   </nav>
-  <div class="rail-foot">
-    <a class="rail-btn" href="{{ repo_url }}" target="_blank" rel="noopener noreferrer" data-rotulo="Código no GitHub" aria-label="Código no GitHub"><svg viewBox="0 0 24 24"><path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/></svg></a>
-  </div>
-</aside>
+</header>
 
 <main class="app">
   <div class="topline">
@@ -74,23 +75,23 @@
         <button class="pill" data-alvo="visao-rejeicao">Rejeição</button>
       </div>
     </header>
-    <p class="lead">2º turno · Lula × Flávio · médias por período, com outubro dividido por semana · {{ periodo }}</p>
+    <p class="lead">2º turno · Lula × Flávio · médias por período, com outubro dividido por semana · {{ periodo }}<br><span class="lead-nota">A data de cada pesquisa é o último dia de coleta dos dados, não a data de publicação.</span></p>
     {{ barra_filtros() }}
 
     <div id="visao-intencao" data-pg="visao">
       <div id="hero"></div>
-      <div id="kpis-intencao"></div>
       <div id="destaques" class="destaques"></div>
       <section class="panel">
         <div class="ph"><div><span class="eyebrow">Médias por período</span><h2>Intenção de voto</h2>
-          <div class="psub">Lula × Flávio, com a linha de Nulo/Branco/NS em eixo próprio</div></div>
+          <div class="psub" id="sub-intencao">Lula × Flávio, só votos válidos (a parcela de cada um na soma dos dois)</div></div>
           <div class="ph-tools"><button class="chip" type="button" data-tabela="intencao" aria-pressed="false">Ver tabela</button></div></div>
         <div class="legend">
           <span><i class="dot bg-lula"></i>Lula</span>
           <span><i class="dot bg-flavio"></i>Flávio</span>
-          <span><i class="dot bg-nulo"></i>Nulo/Branco/NS (eixo à direita)</span>
+          <span id="leg-nulo" hidden><i class="dot bg-nulo"></i>Nulo/Branco/NS (eixo à direita)</span>
+          <span id="aviso-intencao" class="ph-aviso"></span>
         </div>
-        <div class="grafico">{{ fig_intencao|safe }}</div><p class="vazio" id="vazio-intencao" hidden></p>
+        <div class="grafico rolagem">{{ fig_intencao|safe }}</div><p class="vazio" id="vazio-intencao" hidden></p>
         <div id="tab-intencao" class="tbl-wrap" hidden></div>
       </section>
     </div>
@@ -105,7 +106,7 @@
           <span><i class="dot bg-lula"></i>Rejeição Lula</span>
           <span><i class="dot bg-flavio"></i>Rejeição Flávio</span>
         </div>
-        <div class="grafico">{{ fig_rejeicao|safe }}</div><p class="vazio" id="vazio-rejeicao" hidden></p>
+        <div class="grafico rolagem">{{ fig_rejeicao|safe }}</div><p class="vazio" id="vazio-rejeicao" hidden></p>
         <div id="tab-rejeicao" class="tbl-wrap" hidden></div>
       </section>
     </div>
@@ -120,39 +121,31 @@
         <button class="pill" data-alvo="placar-rejeicao">Rejeição</button>
       </div>
     </header>
-    <p class="lead">Quantas pesquisas mostram vantagem de cada lado, fora da margem de erro</p>
-    {{ barra_filtros() }}
+    <p class="lead">Quantas pesquisas mostram vantagem de cada lado, fora da margem de erro (todos os institutos)</p>
+    {{ barra_filtros(false) }}
 
     <section class="panel" id="placar-intencao" data-pg="placar">
-      <div class="ph">
-        <div><span class="eyebrow">Placar</span><h2>Placar de intenção</h2>
-          <div class="psub">Pesquisas com vantagem fora da margem de erro</div></div>
-        <div class="ph-tools">
-          <button class="chip active" data-vista="pv" data-alvo="mes">Por período</button>
-          <button class="chip" data-vista="pv" data-alvo="todos">Todos os períodos</button>
-        </div>
-      </div>
+      <div class="ph"><div><span class="eyebrow">Placar</span><h2>Placar de intenção</h2>
+        <div class="psub">Pesquisas com vantagem fora da margem de erro</div></div></div>
+      <h3 class="sub-titulo">Por período</h3>
       <div id="pv-mes">
         <select class="select" id="sel-pv" aria-label="Período"></select>
         <div id="pv-cards"></div>
       </div>
-      <div id="pv-todos" hidden><div class="grafico">{{ fig_placar_intencao|safe }}</div><p class="vazio" id="vazio-placar-intencao" hidden></p></div>
+      <h3 class="sub-titulo">Todos os períodos</h3>
+      <div id="pv-todos"><div class="grafico">{{ fig_placar_intencao|safe }}</div><p class="vazio" id="vazio-placar-intencao" hidden></p></div>
     </section>
 
     <section class="panel" id="placar-rejeicao" data-pg="placar" hidden>
-      <div class="ph">
-        <div><span class="eyebrow">Placar</span><h2>Placar de rejeição</h2>
-          <div class="psub">Quem aparece mais rejeitado, dentro da margem de erro</div></div>
-        <div class="ph-tools">
-          <button class="chip active" data-vista="pr" data-alvo="mes">Por período</button>
-          <button class="chip" data-vista="pr" data-alvo="todos">Todos os períodos</button>
-        </div>
-      </div>
+      <div class="ph"><div><span class="eyebrow">Placar</span><h2>Placar de rejeição</h2>
+        <div class="psub">Quem aparece mais rejeitado, dentro da margem de erro</div></div></div>
+      <h3 class="sub-titulo">Por período</h3>
       <div id="pr-mes">
         <select class="select" id="sel-pr" aria-label="Período"></select>
         <div id="pr-cards"></div>
       </div>
-      <div id="pr-todos" hidden><div class="grafico">{{ fig_placar_rejeicao|safe }}</div><p class="vazio" id="vazio-placar-rejeicao" hidden></p></div>
+      <h3 class="sub-titulo">Todos os períodos</h3>
+      <div id="pr-todos"><div class="grafico">{{ fig_placar_rejeicao|safe }}</div><p class="vazio" id="vazio-placar-rejeicao" hidden></p></div>
     </section>
   </section>
 
@@ -167,7 +160,10 @@
       <div class="filtros" style="margin-bottom:16px">
         <label class="filtro"><span>Período</span><select class="select" id="sim-periodo" aria-label="Período"></select></label>
         <label class="filtro filtro-inst"><span>Institutos</span><select class="select" id="sim-inclusao" aria-label="Institutos incluídos"></select></label>
-        <label class="filtro filtro-inst"><span>Peso de cada pesquisa</span><select class="select" id="sim-peso" aria-label="Peso de cada pesquisa"></select></label>
+        <label class="filtro filtro-inst"><span>Peso de cada pesquisa
+          <span class="info"><button type="button" class="info-btn" aria-label="Entenda os pesos">i</button>
+            <span class="info-pop" role="tooltip">{% for nome, texto in pesos_info %}<b>{{ nome }}</b>{{ texto }}{% endfor %}</span></span>
+        </span><select class="select" id="sim-peso" aria-label="Peso de cada pesquisa"></select></label>
       </div>
       <div id="sim-resultado"></div>
       <div class="tbl-wrap"><table class="full" id="sim-tabela"></table></div>
@@ -177,13 +173,23 @@
     <section class="panel">
       <div class="ph"><div><span class="eyebrow">Institutos × períodos</span><h2>Mapa de calor</h2>
         <div class="psub">Diferença Flávio − Lula nos votos válidos, na última pesquisa de cada instituto em cada período (azul: Flávio à frente; vermelho: Lula)</div></div></div>
-      <div class="grafico">{{ fig_calor|safe }}</div>
+      <div class="filtros" style="margin-bottom:12px">
+        <label class="filtro"><span>Período inicial</span><select class="select" id="calor-ini" aria-label="Período inicial do mapa de calor"></select></label>
+        <label class="filtro"><span>Período final</span><select class="select" id="calor-fim" aria-label="Período final do mapa de calor"></select></label>
+      </div>
+      <div class="grafico" id="calor-caixa">{{ fig_calor|safe }}</div>
+      <p class="vazio" id="calor-vazio" hidden>Nenhuma pesquisa entre esses períodos.</p>
     </section>
 
     <section class="panel">
       <div class="ph"><div><span class="eyebrow">Quem mais mudou</span><h2>Variação de Flávio nos votos válidos</h2>
-        <div class="psub">{{ mudanca_de }} → {{ mudanca_ate }}, só institutos com pesquisa nos dois períodos (azul: subiu; vermelho: caiu)</div></div></div>
-      <div class="grafico">{{ fig_mudanca|safe }}</div>
+        <div class="psub" id="mud-sub">{{ mudanca_de }} → {{ mudanca_ate }}, só institutos com pesquisa nos dois períodos (azul: subiu; vermelho: caiu)</div></div></div>
+      <div class="filtros" style="margin-bottom:12px">
+        <label class="filtro"><span>Comparar de</span><select class="select" id="mud-ini" aria-label="Período inicial da comparação"></select></label>
+        <label class="filtro"><span>até</span><select class="select" id="mud-fim" aria-label="Período final da comparação"></select></label>
+      </div>
+      <div class="grafico" id="mud-caixa">{{ fig_mudanca|safe }}</div>
+      <p class="vazio" id="mud-vazio" hidden>Nenhum instituto tem pesquisa nos dois períodos escolhidos.</p>
     </section>
 
     <section class="panel">
@@ -208,6 +214,18 @@
       <div id="tab-erro" class="tbl-wrap" hidden></div>
       <p class="nota">Erro = parcela de Lula nos votos válidos da pesquisa (Lula ÷ Lula + Flávio) menos a do resultado oficial, em pontos percentuais. Valor negativo: a pesquisa deu menos votos a Lula do que as urnas.</p>
     </section>
+
+    <section class="panel" id="historico">
+      <div class="ph"><div><span class="eyebrow">Histórico</span><h2>Erro das pesquisas nos 2ºs turnos desde 1989</h2>
+        <div class="psub">Última pesquisa de cada instituto antes de cada 2º turno: quantos apontavam o vencedor e o erro médio na parcela dele nos votos válidos</div></div></div>
+      <div class="destaques">
+        {% for c in historico_cartoes %}
+        <div class="destaque"><span class="num">{{ loop.index }}</span><div><small>{{ c.titulo }}</small><p>{{ c.texto }}</p></div></div>
+        {% endfor %}
+      </div>
+      <div class="grafico">{{ fig_historico|safe }}</div>
+      <p class="nota">Erro = parcela do vencedor nos votos válidos da pesquisa menos a do resultado oficial. Pesquisas que só divulgavam votos totais foram convertidas para válidos. Só entram institutos que consegui confirmar em portais, agregadores, no arquivo de pesquisas de Fernando Rodrigues (2002) e no banco do CESOP/Unicamp (1989); 1989 tem uma só pesquisa, e anos com menos de 5 institutos trazem o aviso "poucos". Fontes de cada pesquisa em <code>data/historico.csv</code>.</p>
+    </section>
   </section>
 
   <!-- =================== TABELA COMPLETA =================== -->
@@ -222,7 +240,7 @@
       <div class="tbl-head"><h2>{{ m.mes_nome }}</h2><span class="cont">{{ m.n }} {{ 'pesquisa' if m.n == 1 else 'pesquisas' }}</span></div>
       <div class="tbl-wrap">
         <table class="full">
-          <thead><tr><th>Data</th><th>Instituto</th><th>Lula</th><th>Flávio</th><th>Nulo/NS</th><th>Rej. Lula</th><th>Rej. Flávio</th><th>Erro</th></tr></thead>
+          <thead><tr><th>Data</th><th>Instituto</th><th>Lula</th><th>Flávio</th><th>Nulo/NS</th><th>Rej. Lula</th><th>Rej. Flávio</th><th>Margem</th></tr></thead>
           <tbody>
             {% for r in m.linhas %}
             <tr data-inst="{{ r.instituto }}" data-csv='{{ r.csv|tojson }}'>
@@ -264,32 +282,32 @@ function redimensionar() {
 
 // menu lateral: uma página por vez (a página fica no endereço, por exemplo #erro)
 const PAGINAS = ['visao', 'placar', 'analises', 'erro', 'tabela'];
-function irPara(pagina, rolar = true) {
+function irPara(pagina, rolar = true, registrar = true) {
   if (!PAGINAS.includes(pagina)) pagina = 'visao';
   PAGINAS.forEach(p => { document.getElementById('page-' + p).hidden = p !== pagina; });
-  $$('.rail-btn[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === pagina));
-  try { history.replaceState(null, '', '#' + pagina); } catch (e) { location.hash = pagina; }
+  $$('.nav-link[data-page]').forEach(b => {
+    b.classList.toggle('active', b.dataset.page === pagina);
+    if (b.dataset.page === pagina) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
+  if (registrar && location.hash.slice(1) !== pagina) {
+    try { history.pushState(null, '', '#' + pagina); } catch (e) { location.hash = pagina; }
+  }
   if (rolar) window.scrollTo(0, 0);
   redimensionar();
 }
-$$('.rail-btn[data-page]').forEach(btn => btn.addEventListener('click', () => irPara(btn.dataset.page)));
+$$('.nav-link[data-page]').forEach(btn => btn.addEventListener('click', () => irPara(btn.dataset.page)));
+// botão Voltar/Avançar do navegador troca de página
+const voltar = () => irPara(location.hash.slice(1), false, false);
+window.addEventListener('popstate', voltar);
+window.addEventListener('hashchange', voltar);
 
 // abas em forma de pílula (intenção x rejeição): mostram um bloco por vez
+$$('.pill').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('active') ? 'true' : 'false'));
 $$('.pills').forEach(grupo => $$('.pill', grupo).forEach(btn => btn.addEventListener('click', () => {
-  $$('.pill', grupo).forEach(b => b.classList.toggle('active', b === btn));
+  $$('.pill', grupo).forEach(b => { b.classList.toggle('active', b === btn); b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
   $$('[data-pg="' + grupo.dataset.grupo + '"]').forEach(el => { el.hidden = el.id !== btn.dataset.alvo; });
   redimensionar();
 })));
-
-// placar: "por período" x "todos os períodos"
-$$('[data-vista]').forEach(btn => btn.addEventListener('click', () => {
-  const v = btn.dataset.vista;
-  $$('[data-vista="' + v + '"]').forEach(b => b.classList.toggle('active', b === btn));
-  document.getElementById(v + '-mes').hidden = btn.dataset.alvo !== 'mes';
-  document.getElementById(v + '-todos').hidden = btn.dataset.alvo !== 'todos';
-  redimensionar();
-}));
-
 
 // ---------------------------------------------------------------------------
 // filtros: De, Até e Instituto. Todos os números e gráficos vêm prontos do Python (dados-filtros);
@@ -297,7 +315,7 @@ $$('[data-vista]').forEach(btn => btn.addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 const F = JSON.parse(document.getElementById('dados-filtros').textContent);
 const ORDEM = F.ordem;
-const CFG = { displayModeBar: false, responsive: true };
+const CFG = { displayModeBar: false, responsive: true, scrollZoom: false, doubleClick: false };
 const padrao = { de: ORDEM[0], ate: ORDEM[ORDEM.length - 1], inst: '' };
 const estado = { ...padrao };
 const pos = c => ORDEM.indexOf(c);
@@ -354,13 +372,17 @@ function desenhar(idGrafico, idVazio, fig, v, eixo, semDado) {
   const recorte = a > 0 || b < v.periodos.length - 1;
   if (eixo === 'x' && recorte) {
     layout.xaxis.range = [a - 0.5, b + 0.5];
-  } else if (eixo === 'y' && recorte) {
-    layout.yaxis.autorange = false;
-    layout.yaxis.range = [b + 0.5, a - 0.5];
-    layout.height = F.altura_placar.base + F.altura_placar.linha * (b - a + 1);
+  } else if (eixo === 'data' && recorte) { // placar em pontos: eixo de datas, com um dia de folga nas pontas
+    const dia = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    layout.xaxis.range = [dia(F.limites[v.periodos[a]][0], -1), dia(F.limites[v.periodos[b]][1], 1)];
   }
   Plotly.react(alvo, fig.data, layout, CFG);
 }
+
+// sem zoom em nenhum gráfico: a interação é só pelo balão de informações, que some ao tocar fora do gráfico
+document.addEventListener('pointerdown', e => {
+  $$('.js-plotly-plot').forEach(gd => { if (!gd.contains(e.target)) Plotly.Fx.unhover(gd); });
+});
 
 const PLACAR = {
   intencao: { l: 'Lula à frente', f: 'Flávio à frente', sufixo: 'no período', vazio: 'Nenhuma pesquisa neste filtro.' },
@@ -384,7 +406,7 @@ function desenharCartoesPlacar(tipo, prefixo) {
   const t = PLACAR[tipo];
   const dest = document.getElementById(prefixo + '-cards');
   const sel = document.getElementById('sel-' + prefixo);
-  const r = variante().placar[tipo].find(x => x.mes === sel.value);
+  const r = F.variantes[''].placar[tipo].find(x => x.mes === sel.value);
   if (!r) {
     const p = document.createElement('p');
     p.className = 'vazio';
@@ -404,7 +426,7 @@ function desenharCartoesPlacar(tipo, prefixo) {
 }
 function renderPlacar(tipo, prefixo) {
   const sel = document.getElementById('sel-' + prefixo);
-  const itens = variante().placar[tipo].filter(r => noIntervalo(r.mes));
+  const itens = F.variantes[''].placar[tipo].filter(r => noIntervalo(r.mes));
   const anterior = sel.value;
   sel.replaceChildren(...itens.map(r => new Option(r.mes_nome, r.mes)));
   sel.hidden = !itens.length;
@@ -443,20 +465,90 @@ function el(tag, classe, texto) {
   return e;
 }
 
+let modoHero = 'validos';
+// o gráfico de intenção segue o seletor do cartão principal: votos válidos (padrão) ou votos totais
+const figIntencao = v => (modoHero === 'totais' && v.fig_intencao_totais) ? v.fig_intencao_totais : v.fig_intencao;
+function textosIntencao(v) {
+  const totais = modoHero === 'totais';
+  document.getElementById('sub-intencao').textContent = totais
+    ? 'Lula × Flávio, em votos totais, com a linha de Nulo/Branco/NS em eixo próprio'
+    : 'Lula × Flávio, só votos válidos (a parcela de cada um na soma dos dois)';
+  document.getElementById('leg-nulo').hidden = !totais;
+  const aviso = document.getElementById('aviso-intencao');
+  aviso.replaceChildren(...(totais && v.aviso_grafico ? [triangulo(v.aviso_grafico)] : []));
+}
+function desenharIntencao() {
+  const v = variante();
+  textosIntencao(v);
+  desenhar('graf-intencao', 'vazio-intencao', figIntencao(v), v, 'x', 'Sem dados de intenção de voto.');
+}
+let heroAtual = null;
+function setaVariacao(v) { // seta branca (subiu) ou cinza (caiu), com os p.p. em cima; sem seta se não mudou
+  const caixa = el('span', 'seta');
+  if (v === null || v === undefined) return caixa;
+  caixa.append(el('small', '', Math.abs(v).toFixed(1) + ' p.p.'), el('b', v > 0 ? 'sobe' : v < 0 ? 'desce' : 'igual', v > 0 ? '▲' : v < 0 ? '▼' : '='));
+  caixa.title = 'Em relação ao período anterior: ' + sinal(v) + ' p.p.';
+  return caixa;
+}
+function triangulo(texto) { // triângulo laranja com balão próprio (aparece ao passar o mouse, focar ou tocar)
+  const caixa = el('span', 'info aviso-info');
+  const t = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  t.setAttribute('viewBox', '0 0 24 24');
+  t.setAttribute('class', 'hero-aviso');
+  t.setAttribute('role', 'img');
+  t.setAttribute('tabindex', '0');
+  t.setAttribute('aria-label', texto);
+  const forma = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  forma.setAttribute('d', 'M12 3 L22 20 H2 Z M12 9 V14 M12 16.5 V17');
+  t.append(forma);
+  const pop = el('span', 'info-pop', texto);
+  pop.setAttribute('role', 'tooltip');
+  caixa.append(t, pop);
+  return caixa;
+}
 function renderHero(h) {
+  heroAtual = h;
   const dest = document.getElementById('hero');
   if (!h) { dest.replaceChildren(); return; }
+  const m = modoHero === 'totais' ? h.totais : h.validos;
   const card = el('div', 'hero');
-  card.append(el('div', 'hero-label', 'Votos válidos · ' + h.titulo + ' · ' + h.origem));
+  const topo = el('div', 'hero-titulo');
+  const sel = el('select', 'select hero-sel');
+  sel.setAttribute('aria-label', 'Tipo de voto');
+  sel.append(new Option('Votos Válidos', 'validos'), new Option('Votos Totais', 'totais'));
+  sel.value = modoHero;
+  sel.addEventListener('change', () => { modoHero = sel.value; renderHero(heroAtual); desenharIntencao(); });
+  topo.append(sel, el('span', '', '· ' + h.titulo));
+  if (h.aviso && (h.iguais || modoHero === 'totais')) topo.append(triangulo(h.aviso));
+  card.append(topo, el('div', 'hero-origem', m.origem));
   const nums = el('div', 'hero-nums');
-  nums.append(el('span', 'lula-c', 'Lula ' + fmt(h.validos_lula) + '%'), el('span', 'flavio-c', 'Flávio ' + fmt(h.validos_flavio) + '%'));
+  const esq = el('div', 'hero-lado lula-c');
+  esq.append(el('span', 'hero-pct', 'Lula ' + fmt(m.lula) + '%'), setaVariacao(m.var_lula));
+  const dir = el('div', 'hero-lado flavio-c');
+  dir.append(setaVariacao(m.var_flavio), el('span', 'hero-pct', 'Flávio ' + fmt(m.flavio) + '%'));
+  nums.append(esq);
+  const comNulo = modoHero === 'totais' && m.nulo !== null && m.nulo !== undefined;
+  nums.append(comNulo ? el('div', 'hero-nulo', 'Nulo/Branco/NS ' + fmt(m.nulo) + '%') : el('div'));
+  nums.append(dir);
   const barra = el('div', 'hero-bar');
-  const l = el('i', 'l'); l.style.width = h.validos_lula + '%';
-  const f = el('i', 'f'); f.style.width = h.validos_flavio + '%';
-  const marca = el('b', 'marca'); marca.style.left = h.oficial_lula + '%';
-  marca.title = 'Resultado oficial: Lula ' + fmt(h.oficial_lula) + '%';
-  barra.append(l, f, marca);
-  const pe = el('div', 'hero-pe', 'Resultado oficial do 2º turno: Lula ' + fmt(h.oficial_lula) + '% × Flávio ' + fmt(h.oficial_flavio) + '% · parcela de Lula ' + sinal(h.diferenca) + ' p.p. em relação ao resultado');
+  const l = el('i', 'l'); l.style.flex = m.lula + ' 1 0';
+  barra.append(l);
+  if (comNulo) { const n = el('i', 'n'); n.style.flex = m.nulo + ' 1 0'; barra.append(n); }
+  const f = el('i', 'f'); f.style.flex = m.flavio + ' 1 0';
+  barra.append(f);
+  if (modoHero === 'validos') {
+    const marca = el('b', 'marca'); marca.style.left = h.oficial_lula + '%';
+    marca.title = 'Resultado oficial: Lula ' + fmt(h.oficial_lula) + '%';
+    barra.append(marca);
+  }
+  const pe = el('div', 'hero-oficial');
+  const rotulo = el('span', 'rotulo', 'Resultado oficial');
+  const oficial = modoHero === 'totais' ? h.oficial_totais : { lula: h.oficial_lula, flavio: h.oficial_flavio };
+  const rl = el('span', 'lula-c', 'Lula ' + fmt(oficial.lula) + '%');
+  const rf = el('span', 'flavio-c', 'Flávio ' + fmt(oficial.flavio) + '%');
+  const rn = modoHero === 'totais' ? el('span', 'nulo-c', 'Nulo/Branco ' + fmt(oficial.nulo) + '%') : null;
+  if (rn) rotulo.title = 'Votos totais do TSE: válidos + brancos + nulos (comparecimento de {{ comparecimento }} eleitores)';
+  pe.append(rotulo, rl, ...(rn ? [rn] : []), rf);
   card.append(nums, barra, pe);
   dest.replaceChildren(card);
 }
@@ -557,6 +649,33 @@ function renderSimulador() {
   renderSimulador();
 })();
 
+// mapa de calor e "quem mais mudou": o período inicial é sempre anterior ao final (figuras prontas do Python)
+function ligarPar(prefixo, tipo, graficoId, aoDesenhar) {
+  const ini = document.getElementById(prefixo + '-ini'), fim = document.getElementById(prefixo + '-fim');
+  const P = F.analises.periodos;
+  function refazer(a, b) {
+    ini.replaceChildren(...P.slice(0, P.indexOf(b)).map(c => new Option(F.nomes[c], c)));
+    fim.replaceChildren(...P.slice(P.indexOf(a) + 1).map(c => new Option(F.nomes[c], c)));
+    ini.value = a;
+    fim.value = b;
+  }
+  function desenharPar() {
+    refazer(ini.value, fim.value);
+    const fig = F.analises[tipo][ini.value + '|' + fim.value];
+    const alvo = document.getElementById(graficoId), vazio = document.getElementById(prefixo + '-vazio');
+    alvo.hidden = !fig;
+    vazio.hidden = !!fig;
+    if (fig) Plotly.react(alvo.querySelector('.js-plotly-plot') || alvo, fig.data, fig.layout, CFG);
+    if (aoDesenhar) aoDesenhar(ini.value, fim.value);
+  }
+  [ini, fim].forEach(s => s.addEventListener('change', desenharPar));
+  refazer('Set', 'Dom4'); // padrão: setembro até a última semana de outubro (já desenhado no HTML)
+}
+ligarPar('calor', 'calor', 'calor-caixa');
+ligarPar('mud', 'mudanca', 'mud-caixa', (a, b) => {
+  document.getElementById('mud-sub').textContent = F.nomes[a] + ' → ' + F.nomes[b] + ', só institutos com pesquisa nos dois períodos (azul: subiu; vermelho: caiu)';
+});
+
 // ranking
 ['lula', 'flavio'].forEach(lado => {
   const lista = document.getElementById('rank-' + lado);
@@ -580,7 +699,7 @@ document.getElementById('btn-exportar').addEventListener('click', () => {
   const celula = v => (v === null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
   const csv = [cab, ...linhas].map(l => l.map(celula).join(',')).join('\n') + '\n';
   const a = document.createElement('a');
-  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent('\ufeff' + csv);  // BOM: o Excel reconhece os acentos
   a.download = 'pesquisas_filtradas.csv';
   document.body.append(a);
   a.click();
@@ -588,9 +707,9 @@ document.getElementById('btn-exportar').addEventListener('click', () => {
 });
 
 // barras de filtro (uma em cada página que usa filtros; todas mostram o mesmo estado)
-function chipsAtivos() {
+function chipsAtivos(semInst = false) {
   const lista = [];
-  if (estado.inst) lista.push(['Instituto: ' + estado.inst, 'inst']);
+  if (estado.inst && !semInst) lista.push(['Instituto: ' + estado.inst, 'inst']);
   if (estado.de !== padrao.de) lista.push(['De: ' + F.nomes[estado.de], 'de']);
   if (estado.ate !== padrao.ate) lista.push(['Até: ' + F.nomes[estado.ate], 'ate']);
   return lista.map(([texto, campo]) => {
@@ -607,7 +726,7 @@ function sincronizarBarras() {
   $$('.f-de').forEach(s => { s.value = estado.de; });
   $$('.f-ate').forEach(s => { s.value = estado.ate; });
   $$('.f-inst').forEach(s => { s.value = estado.inst; });
-  $$('.chips-ativos').forEach(box => box.replaceChildren(...chipsAtivos()));
+  $$('.chips-ativos').forEach(box => box.replaceChildren(...chipsAtivos(box.hasAttribute('data-sem-inst'))));
 }
 
 let primeiraVez = true;
@@ -615,19 +734,20 @@ function aplicar() {
   sincronizarBarras();
   const v = variante();
   const k = v.kpis[estado.ate];
-  cartoes(document.getElementById('kpis-intencao'), k.intencao);
   cartoes(document.getElementById('kpis-rejeicao'), k.rejeicao);
   renderHero(v.hero[estado.ate]);
   renderDestaques(v.destaques[estado.ate]);
   atualizarTabelaDados('intencao');
   atualizarTabelaDados('rejeicao');
   if (!(primeiraVez && ehPadrao())) { // no estado inicial os gráficos já vieram desenhados no HTML
-    desenhar('graf-intencao', 'vazio-intencao', v.fig_intencao, v, 'x', 'Sem dados de intenção de voto.');
+    desenharIntencao();
     desenhar('graf-rejeicao', 'vazio-rejeicao', v.fig_rejeicao, v, 'x', 'Este instituto não divulgou rejeição.');
-    desenhar('graf-placar-intencao', 'vazio-placar-intencao', v.fig_placar_intencao, v, 'y', 'Nenhuma pesquisa para contar.');
-    desenhar('graf-placar-rejeicao', 'vazio-placar-rejeicao', v.fig_placar_rejeicao, v, 'y', 'Este instituto não divulgou rejeição.');
+    const todos = F.variantes['']; // o Placar não filtra por instituto
+    desenhar('graf-placar-intencao', 'vazio-placar-intencao', todos.fig_placar_intencao, todos, 'data', 'Nenhuma pesquisa para contar.');
+    desenhar('graf-placar-rejeicao', 'vazio-placar-rejeicao', todos.fig_placar_rejeicao, todos, 'data', 'Nenhuma pesquisa com rejeição.');
   }
   primeiraVez = false;
+  textosIntencao(v);
   renderPlacar('intencao', 'pv');
   renderPlacar('rejeicao', 'pr');
   filtrarTabelas();
@@ -650,7 +770,7 @@ $$('.f-inst').forEach(s => s.addEventListener('change', () => { estado.inst = s.
 $$('.f-limpar').forEach(b => b.addEventListener('click', () => { Object.assign(estado, padrao); aplicar(); }));
 aplicar();
 
-irPara(location.hash.slice(1), false);
+irPara(location.hash.slice(1), false, false);
 </script>
 </body>
 </html>
