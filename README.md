@@ -8,7 +8,7 @@ Dashboard online: https://serg0-proxy.github.io/Pesquisas-Eleitorais-2026/
 
 ## Dados
 
-Um único arquivo, `data/pesquisas.csv`, com uma pesquisa por linha: 204 pesquisas de 22 institutos, de janeiro a outubro de 2026.
+Um único arquivo, `data/pesquisas.csv`, com uma pesquisa por linha: 205 pesquisas de 22 institutos, de janeiro a outubro de 2026.
 
 | Coluna | Descrição |
 |--------|-----------|

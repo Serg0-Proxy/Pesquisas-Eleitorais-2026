@@ -85,14 +85,14 @@ AUDITORIA_CONFIRMADA: dict[tuple[str, str, str], str] = {
 #   - Palver, 18-20/10/2026: fonte somou 99 (branco/nulo 1); nulo ajustado para 2 (lula/flavio intactos)
 #   - Futura/Apex, 16-17/10/2026 (BR-06715/2026): fonte somou 100,1 (nulo 2,4 + indecisos 1,9); nulo
 #     ajustado para 4,2 (lula/flavio intactos)
-#   - PoderData/Aya, 16-18/10/2026: totais 49/46 vieram de agregador secundário (Quenty), válidos 52/48
-#     confirmados na CNN/Gazeta — reconferir totais no Poder360
+#   - PoderData/Aya, 16-18/10/2026 (BR-02586/2026): conferido no relatório oficial do PoderData (dez/2026): Flávio 49 /
+#     Lula 46 / branco-nulo 4 / NS 2 (soma 101 por arredondamento: nulo=5), rejeição Lula 48 / Flávio 44, margem 1,8
 #   - Alfa Inteligência (conferida em dez/2026 na Exame, Folha PE, Gazeta do Povo e Estadão): 15-19/10 (BR-00820/2026,
 #     48,8/45,9, rej. 45/46) e 18-22/10 (BR-08496/2026, 49,9/46, rej. 44/45) estão no CSV. Entraram também as
 #     pré-1º turno 5-10/06 (BR-03496/2026; nulo 15 = 14 + 1 NS; margem 2,6; Revista Oeste cita campo 7-10/06, o último
 #     dia é 10/06 nas duas versões), 23-28/07 (BR-04488/2026; nulo 11 = 10 + 1 NS) e 18-23/09 (BR-02512/2026; nulo 14 =
-#     7 + 7 NS). Sem rejeição nas matérias. FORA: a pesquisa de março (divulgada 12/03; Lula 41 / Flávio 38, nulo 21):
-#     não achei o campo nem a margem
+#     7 + 7 NS). Sem rejeição nas matérias. Também entrou a de 6-11/03 (BR-03165/2026, relatório da própria Alfa:
+#     CATI, 1.000 entrevistas, margem 3,1; nulo 21 = nenhum 16 + NS 5; rejeição Lula 49 / Flávio 44)
 #   - Palver, 15-20/09/2026: Flávio 47 / Lula 43 / branco-nulo 9 (+ indecisos não informados); nulo=10
 #     estimado para fechar 100. Margem 2,8 pp (Revista Oeste e Gazeta do Povo; a Wikipédia diz 3). A rejeição
 #     (53/50, CNN, BR-00860/2026) cita campo "15-17/09" — conferir se é a mesma pesquisa

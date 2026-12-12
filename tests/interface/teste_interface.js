@@ -161,7 +161,7 @@ teste('ranking: 5 + 5 institutos, 1º de Lula = VOX 50.6%', rl.length === 5 && r
 w.HTMLAnchorElement.prototype.click = function () { w.__csv = decodeURIComponent(this.href.split(',').slice(1).join(',')); };
 $('#btn-exportar').click();
 let linhasCsv = w.__csv.trim().split('\n');
-teste('exportar CSV (sem filtro): cabeçalho + 204 pesquisas', linhasCsv[0] === 'data,instituto,lula,flavio,nulo,rej_lula,rej_flavio,margem_erro' && linhasCsv.length === 205, linhasCsv.length);
+teste('exportar CSV (sem filtro): cabeçalho + 205 pesquisas', linhasCsv[0] === 'data,instituto,lula,flavio,nulo,rej_lula,rej_flavio,margem_erro' && linhasCsv.length === 206, linhasCsv.length);
 muda($$('.f-inst')[0], 'Genial/Quaest'); w.__csv = ''; $('#btn-exportar').click();
 linhasCsv = w.__csv.trim().split('\n');
 const nQ = $$('#page-tabela tbody tr[data-inst]').filter(t => !t.hidden).length;
